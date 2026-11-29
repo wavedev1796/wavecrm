@@ -739,10 +739,10 @@
   gap: 0;
 }
 .deal-timeline-recent li {
-  display: grid;
-  grid-template-columns: 30px minmax(0, 1fr) auto;
+  display: flex;
   align-items: start;
-  gap: 10px;
+  justify-content: flex-start;
+  gap: 12px;
   padding: 12px 0;
   border: 0;
   border-bottom: 1px solid var(--wave-line);
@@ -757,6 +757,7 @@
   place-items: center;
   width: 26px;
   height: 26px;
+  flex: 0 0 26px;
   border-radius: 50%;
   color: var(--wave-blue-dark);
   background: var(--wave-blue-soft);
@@ -765,9 +766,14 @@
   font-variant-numeric: tabular-nums;
 }
 .deal-timeline-recent li > div {
+  flex: 1 1 auto;
   min-width: 0;
-  padding-left: 12px;
-  border-left: 2px solid var(--wave-blue-line);
+  padding-left: 0;
+  border-left: 0;
+}
+.deal-timeline-recent li > .button {
+  flex: 0 0 auto;
+  margin-left: auto;
 }
 .deal-timeline-recent li strong,
 .deal-timeline-recent li span:not(.badge),
