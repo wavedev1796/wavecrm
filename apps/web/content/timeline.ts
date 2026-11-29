@@ -4,6 +4,8 @@ export const TIMELINE = {
   titulo: "Actividad del negocio",
   historial: "Historial",
   ultimosRegistros: "Actividad reciente · máximo 5 registros",
+  actividadReciente: "Actividad reciente",
+  registros: (count: number) => `${count} ${count === 1 ? "registro" : "registros"}`,
   abrirHistorial: "Abrir historial completo",
   historialCompleto: "Historial completo",
   historialCompletoAyuda: "Los registros más recientes aparecen primero. Puedes cargar eventos anteriores al final.",

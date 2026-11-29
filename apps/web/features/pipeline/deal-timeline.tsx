@@ -15,14 +15,22 @@ export function DealTimeline({
 }: Readonly<{ deal: DealDetail; timeline: TimelineResult; members: Member[] }>) {
   return (
     <Card className="contact-related deal-timeline">
-      <h3>
-        <Clock3 aria-hidden />
-        {TIMELINE.titulo}
-      </h3>
-      {/* Sin acceso al historial, registrar sigue: no depende de poder leer lo anterior. */}
-      <DealActivity deal={deal} owners={members} />
-      <NoteForm kind="deals" id={deal.id} members={members} />
-      <TimelineList kind="deals" id={deal.id} initial={timeline} members={members} />
+      <header className="deal-timeline-heading">
+        <h3>
+          <Clock3 aria-hidden />
+          {TIMELINE.titulo}
+        </h3>
+        {/* Sin acceso al historial, registrar sigue: no depende de poder leer lo anterior. */}
+        <DealActivity deal={deal} owners={members} />
+      </header>
+      <div className="deal-timeline-columns">
+        <section className="deal-timeline-note" aria-label={TIMELINE.notas.titulo}>
+          <NoteForm kind="deals" id={deal.id} members={members} />
+        </section>
+        <section className="deal-timeline-recent" aria-label={TIMELINE.actividadReciente}>
+          <TimelineList kind="deals" id={deal.id} initial={timeline} members={members} previewTitle={TIMELINE.actividadReciente} />
+        </section>
+      </div>
     </Card>
   );
 }

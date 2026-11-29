@@ -20,13 +20,15 @@ type Props = Readonly<{
   members?: Member[];
   /** Renderiza el historial completo dentro del diálogo, conservando la paginación. */
   fullHistory?: boolean;
+  /** Título visual para vistas de actividad reciente dentro de una ficha. */
+  previewTitle?: string;
 }>;
 
 /**
  * Historial paginado. La primera página llega del servidor ya formateada; «Ver más» agrega las siguientes.
  * En el negocio, las actividades pendientes se completan aquí; en el contacto, cada evento enlaza a su negocio.
  */
-export function TimelineList({ kind, id, initial, members = [], fullHistory = false }: Props) {
+export function TimelineList({ kind, id, initial, members = [], fullHistory = false, previewTitle }: Props) {
   const texto = TIMELINE;
   const failure = "error" in initial ? initial : null;
   const first = "error" in initial ? null : initial;
@@ -100,18 +102,23 @@ export function TimelineList({ kind, id, initial, members = [], fullHistory = fa
 
   return (
     <>
+      {(entries.length > 0 || previewTitle) && (
+        <div className="timeline-preview-heading">
+          {previewTitle ? (
+            <div className="timeline-preview-title">
+              <h4>{previewTitle}</h4>
+              <Badge tone="blue">{texto.registros(preview.length)}</Badge>
+            </div>
+          ) : <span>{texto.ultimosRegistros}</span>}
+          {(hasMore || previewTitle) && (
+            <Button type="button" variant="ghost" onClick={() => { setHistoryOpen(true); dialog.current?.showModal(); }}>
+              {texto.abrirHistorial}
+            </Button>
+          )}
+        </div>
+      )}
       {entries.length ? (
-        <>
-          <div className="timeline-preview-heading">
-            <span>{texto.ultimosRegistros}</span>
-            {hasMore && (
-              <Button type="button" variant="ghost" onClick={() => { setHistoryOpen(true); dialog.current?.showModal(); }}>
-                {texto.abrirHistorial}
-              </Button>
-            )}
-          </div>
-          {list(preview, !hasMore)}
-        </>
+        list(preview, !hasMore)
       ) : (
         <p>{texto.vacio}</p>
       )}
