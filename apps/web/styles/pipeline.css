@@ -1403,3 +1403,227 @@
   font-size: 0.82rem;
   overflow-wrap: anywhere;
 }
+.deal-payments-page {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.deal-payments-heading {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 22px;
+  border: 1px solid var(--wave-blue-line);
+  border-radius: 14px;
+  background: linear-gradient(115deg, var(--wave-white), var(--wave-blue-soft));
+}
+.deal-payments-heading-icon {
+  display: grid;
+  flex: 0 0 56px;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 13px;
+  color: var(--wave-white);
+  background: var(--wave-blue);
+}
+.deal-payments-heading-icon svg {
+  width: 26px;
+  height: 26px;
+}
+.deal-payments-heading h2,
+.deal-payments-entry-heading h3,
+.deal-payments-history h3 {
+  margin: 0;
+}
+.deal-payments-heading h2 {
+  font-size: 1.35rem;
+}
+.deal-payments-heading p,
+.deal-payments-entry-heading p {
+  margin: 3px 0 0;
+  color: var(--wave-muted-strong);
+}
+.deal-payments-overview,
+.deal-payments-entry {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  padding: 18px;
+}
+.deal-payments-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin: 0;
+}
+.deal-payments-summary .deal-payment-stat {
+  display: grid;
+  align-content: start;
+  gap: 9px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--wave-blue-line);
+  border-radius: 13px;
+  background: var(--wave-blue-soft);
+}
+.deal-payments-summary .deal-payment-stat[data-tone="success"] {
+  border-color: var(--wave-success-soft);
+  background: var(--wave-success-soft);
+}
+.deal-payments-summary .deal-payment-stat[data-tone="history"] {
+  border-color: var(--wave-history-soft);
+  background: var(--wave-history-soft);
+}
+.deal-payment-stat dt {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--wave-muted-strong);
+  font-size: 0.9rem;
+}
+.deal-payment-stat-icon {
+  display: grid;
+  flex: 0 0 44px;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  color: var(--wave-blue);
+  background: rgb(255 255 255 / 72%);
+}
+.deal-payment-stat-icon svg {
+  width: 25px;
+  height: 25px;
+}
+.deal-payment-stat[data-tone="success"] .deal-payment-stat-icon {
+  color: var(--wave-success-strong);
+}
+.deal-payment-stat[data-tone="history"] .deal-payment-stat-icon {
+  color: var(--wave-history);
+}
+.deal-payment-stat dd {
+  margin: 0 0 0 56px;
+  color: var(--wave-ink);
+  font-size: clamp(1.3rem, 2vw, 1.7rem);
+  font-weight: 750;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.deal-payment-stat > p {
+  margin: 0 0 0 56px;
+  color: var(--wave-muted-strong);
+  font-size: 0.76rem;
+}
+.deal-payments-empty-state {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: 11px;
+  color: var(--wave-blue-dark);
+  background: var(--wave-blue-soft);
+  font-weight: 600;
+}
+.deal-payments-empty-state svg {
+  flex: 0 0 22px;
+  width: 22px;
+  height: 22px;
+}
+.deal-payments-history {
+  min-width: 0;
+  padding-top: 15px;
+  border-top: 1px solid var(--wave-line);
+}
+.deal-payments-history > header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.deal-payments-entry-heading {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.deal-payments-entry-heading > span {
+  display: grid;
+  flex: 0 0 48px;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  color: var(--wave-blue);
+  background: var(--wave-blue-soft);
+}
+.deal-payments-entry-heading > span svg {
+  width: 24px;
+  height: 24px;
+}
+.deal-payments-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 24px;
+  margin: 0;
+}
+.deal-payments-form > .form-field:nth-of-type(3),
+.deal-payments-note-help,
+.deal-payments-actions {
+  grid-column: 1 / -1;
+}
+.deal-payments-form textarea {
+  min-height: 94px;
+  resize: vertical;
+}
+.deal-payments-note-help {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: -8px 0 0;
+}
+.deal-payments-note-help svg {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+}
+.deal-payments-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.deal-payments-actions > .button[type="reset"] {
+  border: 1px solid var(--wave-line-strong);
+}
+@media (max-width: 760px) {
+  .deal-payments-summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .deal-payments-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .deal-payments-form > .form-field:nth-of-type(3),
+  .deal-payments-note-help,
+  .deal-payments-actions {
+    grid-column: auto;
+  }
+}
+@media (max-width: 520px) {
+  .deal-payments-heading,
+  .deal-payments-entry-heading {
+    align-items: flex-start;
+  }
+  .deal-payments-heading,
+  .deal-payments-overview,
+  .deal-payments-entry {
+    padding: 14px;
+  }
+  .deal-payments-heading-icon {
+    flex-basis: 46px;
+    width: 46px;
+    height: 46px;
+  }
+  .deal-payments-actions {
+    flex-wrap: wrap;
+  }
+}

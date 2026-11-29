@@ -1121,6 +1121,63 @@
   padding-bottom: 0;
   border-bottom: 0;
 }
+/* La lista reciente usa los números como eje; la línea debe atravesar sus centros. */
+.deal-timeline .deal-timeline-recent > ol {
+  position: relative;
+  gap: 0;
+  padding: 0;
+}
+.deal-timeline .deal-timeline-recent > ol::before {
+  z-index: 0;
+  top: 24px;
+  bottom: 24px;
+  left: 11px;
+}
+.deal-timeline .deal-timeline-recent > ol > li {
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 12px 0;
+  border: 0;
+  border-bottom: 1px solid var(--wave-line);
+}
+.deal-timeline .deal-timeline-recent > ol > li:last-child {
+  border-bottom: 0;
+}
+.deal-timeline .deal-timeline-recent > ol > li::before {
+  z-index: 1;
+}
+.deal-timeline .deal-timeline-recent > ol > li > .timeline-entry-icon {
+  color: var(--wave-blue);
+  background: var(--wave-blue-soft);
+}
+.deal-timeline .deal-timeline-recent > ol > li > .timeline-entry-icon[data-tone="history"] {
+  color: var(--wave-history);
+  background: var(--wave-history-soft);
+}
+.deal-timeline .deal-timeline-recent > ol > li > .timeline-entry-icon[data-tone="success"] {
+  color: var(--wave-success-strong);
+  background: var(--wave-success-soft);
+}
+.deal-timeline .deal-timeline-recent > ol > li > .timeline-entry-icon[data-tone="warning"] {
+  color: var(--wave-warning);
+  background: var(--wave-warning-soft);
+}
+.deal-timeline .deal-timeline-recent > ol > li > .timeline-entry-icon[data-tone="assignment"] {
+  color: var(--wave-assignment);
+  background: var(--wave-assignment-soft);
+}
+.deal-timeline .deal-timeline-recent > ol > li > .timeline-entry-main {
+  display: grid;
+  flex: 1 1 auto;
+  gap: 4px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+.deal-timeline .deal-timeline-recent > ol > li > .timeline-entry-main > .badge {
+  justify-self: start;
+}
 .contact-form > header {
   display: flex;
   align-items: center;

@@ -1,6 +1,6 @@
 "use client";
 import { useState, useTransition, type FormEvent } from "react";
-import { Trash2, Wallet } from "lucide-react";
+import { BadgeCheck, Coins, Info, RotateCcw, Send, Trash2, Wallet, WalletCards } from "lucide-react";
 import { Field } from "@/components/form/form-field";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -27,6 +27,14 @@ export function DealPayments({ deal, canDelete }: Readonly<{ deal: DealDetail; c
   const [pending, startTransition] = useTransition();
   const payments = deal.payments ?? [];
   const today = todayEcuador();
+  const amountDue = deal.balance?.due ?? deal.value;
+  const amountPaid = deal.balance?.paid ?? "0";
+  const balancePending = deal.balance?.pending ?? deal.value;
+  const summary = [
+    { label: texto.porCobrar, value: amountDue, icon: Wallet, tone: "blue", help: texto.porCobrarAyuda },
+    { label: texto.abonado, value: amountPaid, icon: BadgeCheck, tone: "success" },
+    { label: texto.saldo, value: balancePending, icon: Coins, tone: "history" },
+  ];
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const element = event.currentTarget;
@@ -51,97 +59,87 @@ export function DealPayments({ deal, canDelete }: Readonly<{ deal: DealDetail; c
     });
   };
   return (
-    <Card className="contact-data-card deal-payments">
-      <h3>
-        <Wallet aria-hidden />
-        {texto.titulo} <Badge tone="blue">{payments.length}</Badge>
-      </h3>
+    <div className="deal-payments-page">
+      <header className="deal-payments-heading">
+        <span className="deal-payments-heading-icon"><WalletCards aria-hidden /></span>
+        <div>
+          <h2>{texto.titulo}</h2>
+          <p>{texto.descripcion}</p>
+        </div>
+      </header>
       {feedback && <Alert tone={feedback.tone}>{feedback.message}</Alert>}
-      {deal.balance && (
-        <>
-          <dl className="deal-payments-summary">
-            {[
-              [texto.porCobrar, deal.balance.due],
-              [texto.abonado, deal.balance.paid],
-              [texto.saldo, deal.balance.pending],
-            ].map(([label, value]) => (
-              <div key={label}>
-                <dt>{label}</dt>
-                <dd>{formatMoney(value ?? 0)}</dd>
-              </div>
-            ))}
-          </dl>
-          <p className="field-hint">{texto.porCobrarAyuda}</p>
-        </>
-      )}
-      {payments.length ? (
-        <ul className="deal-payments-list" aria-label={texto.lista}>
-          {payments.map((payment) => (
-            <li key={payment.id}>
-              <div>
-                <strong>{formatMoney(payment.amount)}</strong>
-                <span>{texto.detalle(formatDay(payment.paidAt), payment.createdBy?.name ?? texto.sinAutor)}</span>
-                {payment.note && <p>{payment.note}</p>}
-              </div>
-              {canDelete && (
-                <Button
-                  variant="ghost"
-                  className="action-button action-button--delete"
-                  aria-label={texto.borrar(formatMoney(payment.amount))}
-                  title={texto.borrar(formatMoney(payment.amount))}
-                  disabled={pending}
-                  onClick={() => remove(payment.id)}
-                >
-                  <Trash2 aria-hidden />
-                </Button>
-              )}
-            </li>
+      <Card className="contact-related deal-payments-overview">
+        <dl className="deal-payments-summary">
+          {summary.map(({ label, value, icon: Icon, tone, help }) => (
+            <div className="deal-payment-stat" data-tone={tone} key={label}>
+              <dt><span className="deal-payment-stat-icon"><Icon aria-hidden /></span>{label}</dt>
+              <dd>{formatMoney(value, deal.currency)}</dd>
+              {help && <p>{help}</p>}
+            </div>
           ))}
-        </ul>
-      ) : (
-        <p className="deal-payments-empty">{texto.vacio}</p>
-      )}
+        </dl>
+        {payments.length ? (
+          <section className="deal-payments-history">
+            <header><h3>{texto.lista}</h3><Badge tone="blue">{payments.length}</Badge></header>
+            <ul className="deal-payments-list" aria-label={texto.lista}>
+              {payments.map((payment) => (
+                <li key={payment.id}>
+                  <div>
+                    <strong>{formatMoney(payment.amount, deal.currency)}</strong>
+                    <span>{texto.detalle(formatDay(payment.paidAt), payment.createdBy?.name ?? texto.sinAutor)}</span>
+                    {payment.note && <p>{payment.note}</p>}
+                  </div>
+                  {canDelete && (
+                    <Button
+                      variant="ghost"
+                      className="action-button action-button--delete"
+                      aria-label={texto.borrar(formatMoney(payment.amount, deal.currency))}
+                      title={texto.borrar(formatMoney(payment.amount, deal.currency))}
+                      disabled={pending}
+                      onClick={() => remove(payment.id)}
+                    >
+                      <Trash2 aria-hidden />
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : (
+          <p className="deal-payments-empty-state"><Info aria-hidden />{texto.vacio}</p>
+        )}
+      </Card>
       {deal.status === "REJECTED" ? (
-        <p className="field-hint">{texto.bloqueado}</p>
+        <Card className="contact-related deal-payments-entry"><Alert tone="note">{texto.bloqueado}</Alert></Card>
       ) : (
-        <form onSubmit={submit} noValidate aria-busy={pending} className="deal-payments-form">
-          <Field id="payment-amount" label={texto.monto} required error={errors.amount} icon="dinero">
-            <Input
-              id="payment-amount"
-              name="amount"
-              inputMode="decimal"
-              maxLength={16}
-              placeholder="0,00"
-              required
-              {...invalidProps("payment-amount", errors.amount)}
-            />
-          </Field>
-          <Field id="payment-paidAt" label={texto.fecha} required error={errors.paidAt} icon="fecha">
-            <Input
-              id="payment-paidAt"
-              name="paidAt"
-              type="date"
-              max={today}
-              defaultValue={today}
-              required
-              {...invalidProps("payment-paidAt", errors.paidAt)}
-            />
-          </Field>
-          <Field id="payment-note" label={texto.nota} error={errors.note} icon="texto">
-            <textarea
-              id="payment-note"
-              name="note"
-              className="input deal-textarea"
-              maxLength={500}
-              {...invalidProps("payment-note", errors.note)}
-            />
-          </Field>
-          <p className="field-hint">{texto.notaAyuda}</p>
-          <Button type="submit" variant="secondary" loading={pending}>
-            {texto.registrar}
-          </Button>
-        </form>
+        <Card className="contact-related deal-payments-entry">
+          <header className="deal-payments-entry-heading">
+            <span><Wallet aria-hidden /></span>
+            <div>
+              <h3>{texto.registrarTitulo}</h3>
+              <p>{texto.registrarAyuda}</p>
+            </div>
+          </header>
+          <form onSubmit={submit} noValidate aria-busy={pending} className="deal-payments-form">
+            <Field id="payment-amount" label={texto.monto} required error={errors.amount} icon="dinero">
+              <Input id="payment-amount" name="amount" inputMode="decimal" maxLength={16} placeholder="0,00" required {...invalidProps("payment-amount", errors.amount)} />
+            </Field>
+            <Field id="payment-paidAt" label={texto.fecha} required error={errors.paidAt} icon="fecha">
+              <Input id="payment-paidAt" name="paidAt" type="date" max={today} defaultValue={today} required {...invalidProps("payment-paidAt", errors.paidAt)} />
+            </Field>
+            <Field id="payment-note" label={texto.nota} error={errors.note} icon="texto">
+              <textarea id="payment-note" name="note" className="input deal-textarea" placeholder={texto.notaPlaceholder} maxLength={500} {...invalidProps("payment-note", errors.note)} />
+            </Field>
+            <p className="field-hint deal-payments-note-help"><Info aria-hidden />{texto.notaAyuda}</p>
+            <div className="deal-payments-actions">
+              <Button type="reset" variant="ghost" onClick={() => { setErrors({}); setFeedback(null); }}>
+                <RotateCcw aria-hidden />{texto.limpiar}
+              </Button>
+              <Button type="submit" loading={pending}><Send aria-hidden />{texto.registrar}</Button>
+            </div>
+          </form>
+        </Card>
       )}
-    </Card>
+    </div>
   );
 }
