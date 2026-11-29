@@ -2,6 +2,8 @@
 
 export const TIMELINE = {
   titulo: "Actividad del negocio",
+  descripcionFicha: "Registra notas y consulta la actividad reciente del negocio.",
+  descripcionNota: "Registra una observación o comentario relacionado al negocio.",
   historial: "Historial",
   ultimosRegistros: "Actividad reciente · máximo 5 registros",
   actividadReciente: "Actividad reciente",
@@ -65,6 +67,7 @@ export const TIMELINE = {
   // CRM-26: escribir, editar y eliminar notas desde el historial.
   notas: {
     titulo: "Nueva nota",
+    placeholder: "Escribe aquí la nota...",
     texto: "Nota",
     mencionar: "Mencionar a",
     mencionarAyuda: "Recibirán un correo con el enlace a esta ficha. Mencionar no les da acceso al registro.",

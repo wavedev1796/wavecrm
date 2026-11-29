@@ -65,6 +65,9 @@ export type TimelineEntry = {
   type: string;
   title: string;
   detail: string;
+  author?: string;
+  date?: string;
+  context?: string | null;
   note: string | null;
   deal: { id: string; title: string } | null;
   pending?: { id: string; subject: string };

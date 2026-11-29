@@ -1,6 +1,6 @@
 "use client";
 import { useActionState, useState, useTransition } from "react";
-import { Pencil, Trash2 } from "lucide-react";
+import { AtSign, Pencil, Trash2 } from "lucide-react";
 import { Field } from "@/components/form/form-field";
 import { useFieldErrors } from "@/components/form/use-field-errors";
 import { Alert } from "@/components/ui/alert";
@@ -21,7 +21,9 @@ function NoteFields({
   state,
   error,
   members,
-}: Readonly<{ prefix: string; state: NoteFormState; error?: string; members: Member[] }>) {
+  placeholder,
+  decoratedMentions = false,
+}: Readonly<{ prefix: string; state: NoteFormState; error?: string; members: Member[]; placeholder?: string; decoratedMentions?: boolean }>) {
   const id = prefix + "-content";
   return (
     <>
@@ -32,13 +34,14 @@ function NoteFields({
           className="input deal-textarea"
           required
           maxLength={5000}
+          placeholder={placeholder}
           defaultValue={state.content}
           {...invalidProps(id, error)}
         />
       </Field>
       {members.length > 0 && (
         <fieldset className="note-mentions">
-          <legend>{texto.mencionar}</legend>
+          <legend>{decoratedMentions && <AtSign aria-hidden />}{texto.mencionar}</legend>
           <p>{texto.mencionarAyuda}</p>
           {members.map((member) => (
             <label key={member.id}>
@@ -61,15 +64,18 @@ export function NoteForm({
   kind,
   id,
   members,
-}: Readonly<{ kind: "deals" | "contacts"; id: string; members: Member[] }>) {
+  hideTitle = false,
+  placeholder,
+  decoratedMentions = false,
+}: Readonly<{ kind: "deals" | "contacts"; id: string; members: Member[]; hideTitle?: boolean; placeholder?: string; decoratedMentions?: boolean }>) {
   const [state, action, pending] = useActionState(createNote.bind(null, kind, id), EMPTY);
   const { formRef, error, onChange } = useFieldErrors(state.fieldErrors ?? NO_ERRORS);
   return (
     <form ref={formRef} action={action} onChange={onChange} className="note-form" noValidate aria-busy={pending}>
-      <h4>{texto.titulo}</h4>
+      {!hideTitle && <h4>{texto.titulo}</h4>}
       {state.saved && <Alert tone="success">{texto.guardada}</Alert>}
       {state.error && <Alert tone="error">{state.error}</Alert>}
-      <NoteFields prefix="note-new" state={state} error={error("content")} members={members} />
+      <NoteFields prefix="note-new" state={state} error={error("content")} members={members} placeholder={placeholder} decoratedMentions={decoratedMentions} />
       <Button type="submit" loading={pending} className="action-button action-button--success">
         {texto.guardar}
       </Button>

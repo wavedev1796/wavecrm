@@ -54,9 +54,12 @@ export function DealActivity({
   return (
     <div className="deal-activity">
       <div className="deal-activity-actions">
+        <Link className="button button--secondary" href={"/actividades?dealId=" + encodeURIComponent(deal.id)}>
+          <CalendarDays aria-hidden />
+          {ACTIVIDADES.verEnAgenda}
+        </Link>
         {deal.status !== "REJECTED" && (
           <Button
-            variant="secondary"
             onClick={() => {
               setSaved("");
               setOpen(true);
@@ -66,10 +69,6 @@ export function DealActivity({
             {ACTIVIDADES.formulario.registrar}
           </Button>
         )}
-        <Link className="button button--ghost" href={"/actividades?dealId=" + encodeURIComponent(deal.id)}>
-          <CalendarDays aria-hidden />
-          {ACTIVIDADES.verEnAgenda}
-        </Link>
       </div>
       {saved && <Alert tone="success">{saved}</Alert>}
       {open && (

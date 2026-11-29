@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRef, useState, useTransition } from "react";
+import { Activity, ArrowLeftRight, CalendarDays, Clock3, FileText, Info, Pencil, ReceiptText, Trophy, UserRound } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -23,6 +24,15 @@ type Props = Readonly<{
   /** Título visual para vistas de actividad reciente dentro de una ficha. */
   previewTitle?: string;
 }>;
+
+function visualFor(entry: TimelineEntry) {
+  if (entry.type === TIMELINE.tipos.STAGE) return { Icon: ArrowLeftRight, badgeTone: "warning" as const, iconTone: "warning" };
+  if (entry.type === TIMELINE.tipos.NOTE) return { Icon: FileText, badgeTone: "neutral" as const, iconTone: "history" };
+  if (entry.title.startsWith("Ganado")) return { Icon: Trophy, badgeTone: "success" as const, iconTone: "success" };
+  if (/facturaci[oó]n|factura/i.test(entry.title)) return { Icon: ReceiptText, badgeTone: "blue" as const, iconTone: "blue" };
+  if (entry.title.startsWith(TIMELINE.negocio.editado)) return { Icon: Pencil, badgeTone: "neutral" as const, iconTone: "history" };
+  return { Icon: Activity, badgeTone: "neutral" as const, iconTone: "assignment" };
+}
 
 /**
  * Historial paginado. La primera página llega del servidor ya formateada; «Ver más» agrega las siguientes.
@@ -59,29 +69,37 @@ export function TimelineList({ kind, id, initial, members = [], fullHistory = fa
 
   const list = (visible: TimelineEntry[], interactive: boolean) => (
     <ol aria-live="polite" aria-busy={pending}>
-      {visible.map((entry) => (
-        <li key={entry.id}>
-          <div>
-            <Badge tone="neutral">{entry.type}</Badge>
-            <strong>{entry.title}</strong>
-            {kind === "contacts" && entry.deal && (
-              <Link href={"/pipeline/" + encodeURIComponent(entry.deal.id)}>{entry.deal.title}</Link>
+      {visible.map((entry) => {
+        const { Icon, badgeTone, iconTone } = visualFor(entry);
+        return (
+          <li key={entry.id}>
+            <span className="timeline-entry-icon" data-tone={iconTone}><Icon aria-hidden /></span>
+            <div className="timeline-entry-main">
+              <Badge tone={badgeTone}>{entry.type}</Badge>
+              <strong>{entry.title}</strong>
+              {kind === "contacts" && entry.deal && (
+                <Link href={"/pipeline/" + encodeURIComponent(entry.deal.id)}>{entry.deal.title}</Link>
+              )}
+              <div className="timeline-entry-meta">
+                {entry.author ? <span><UserRound aria-hidden />{entry.author}</span> : <span>{entry.detail}</span>}
+                {entry.date && <time><CalendarDays aria-hidden />{entry.date}</time>}
+              </div>
+              {entry.context && entry.context !== entry.note && <p className="timeline-entry-context"><Info aria-hidden />{entry.context}</p>}
+              {/* Texto plano: React escapa la nota, nunca se interpreta como HTML. */}
+              {entry.note && <p>{entry.note}</p>}
+            </div>
+            {kind === "deals" && entry.pending && <CompleteButton dealId={id} activity={entry.pending} />}
+            {/* Los controles de notas viven en el historial completo para evitar duplicarlos en la vista previa. */}
+            {interactive && entry.editable && (
+              <NoteControls
+                key={entry.editable.content + entry.editable.mentionIds.join()}
+                note={entry.editable}
+                members={members}
+              />
             )}
-            <span>{entry.detail}</span>
-            {/* Texto plano: React escapa la nota, nunca se interpreta como HTML. */}
-            {entry.note && <p>{entry.note}</p>}
-          </div>
-          {kind === "deals" && entry.pending && <CompleteButton dealId={id} activity={entry.pending} />}
-          {/* Los controles de notas viven en el historial completo para evitar duplicarlos en la vista previa. */}
-          {interactive && entry.editable && (
-            <NoteControls
-              key={entry.editable.content + entry.editable.mentionIds.join()}
-              note={entry.editable}
-              members={members}
-            />
-          )}
-        </li>
-      ))}
+          </li>
+        );
+      })}
     </ol>
   );
 
@@ -106,6 +124,7 @@ export function TimelineList({ kind, id, initial, members = [], fullHistory = fa
         <div className="timeline-preview-heading">
           {previewTitle ? (
             <div className="timeline-preview-title">
+              <span className="timeline-preview-title-icon"><Clock3 aria-hidden /></span>
               <h4>{previewTitle}</h4>
               <Badge tone="blue">{texto.registros(preview.length)}</Badge>
             </div>

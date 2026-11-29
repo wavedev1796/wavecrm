@@ -95,8 +95,10 @@ export function describeActivityChanges(changes: Record<string, unknown> | null)
 }
 
 function toEntry(event: TimelineEvent): TimelineEntry | null {
-  const by = `${event.author?.name ?? texto.sistema} · ${formatDateTime(event.at)}`;
-  const base = { id: event.id, deal: event.deal, detail: by };
+  const author = event.author?.name ?? texto.sistema;
+  const date = formatDateTime(event.at);
+  const by = `${author} · ${date}`;
+  const base = { id: event.id, deal: event.deal, detail: by, author, date };
   const { activity, note, stage } = event;
   if (event.kind === "EVENT" && event.event?.entityType === "Activity") {
     const titles: Record<string, string> = {
@@ -111,6 +113,7 @@ function toEntry(event: TimelineEvent): TimelineEntry | null {
       ...base,
       type: texto.tipos.ACTIVITY_EVENT,
       title: `${label}: ${event.event.activitySubject || texto.actividades.sinAsunto}`,
+      context: describeActivityChanges(event.event.changes),
       note: describeActivityChanges(event.event.changes),
     };
   }
@@ -127,6 +130,10 @@ function toEntry(event: TimelineEvent): TimelineEntry | null {
       ]
         .filter(Boolean)
         .join(" · "),
+      context: notes(
+        ESTADO_ACTIVIDAD[activity.status],
+        activity.status === "PENDING" && activity.dueAt && texto.vence(formatDate(activity.dueAt)),
+      ),
       note: activity.description,
       ...(activity.status === "PENDING" && { pending: { id: activity.id, subject: activity.subject } }),
     };
@@ -143,6 +150,10 @@ function toEntry(event: TimelineEvent): TimelineEntry | null {
       ]
         .filter(Boolean)
         .join(" · "),
+      context: notes(
+        note.editedAt && texto.editada,
+        note.mentions.length > 0 && texto.menciona(note.mentions.map((m) => m.name).join(", ")),
+      ),
       note: note.content,
       ...(note.canEdit && {
         editable: { id: note.id, content: note.content, mentionIds: note.mentions.map((m) => m.id) },
@@ -153,13 +164,14 @@ function toEntry(event: TimelineEvent): TimelineEntry | null {
       ...base,
       type: texto.tipos.STAGE,
       title: stage.from ? texto.movido(stage.from.name, stage.to.name) : texto.creado(stage.to.name),
+      context: reason(stage.reason),
       note: reason(stage.reason),
     };
   // Una acción o un tipo que esta versión no conoce no rompe la ficha: se omite.
   const build = event.kind === "EVENT" && event.event && Object.hasOwn(EVENTS, event.event.action) && EVENTS[event.event.action];
   if (!build) return null;
   const [title, extra] = build((event.event?.changes ?? {}) as EventChanges);
-  return { ...base, type: texto.tipos.EVENT, title, note: extra };
+  return { ...base, type: texto.tipos.EVENT, title, context: extra, note: extra };
 }
 
 /** Eventos del API en el orden en que llegan, listos para la lista. */
