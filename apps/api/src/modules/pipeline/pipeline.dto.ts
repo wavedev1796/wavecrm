@@ -13,12 +13,18 @@ import {
   ACTIVITY_TYPES,
   cleanText,
   DEAL_STATUSES,
+  DEAL_CHANNELS,
+  DEAL_PRIORITIES,
+  DEAL_TYPES,
   IVA_SUGGESTIONS,
   LOSS_REASONS,
   REJECTION_REASONS,
   STAGE_REQUIREMENTS,
   type ActivityType,
+  type DealChannel,
+  type DealPriority,
   type DealStatus,
+  type DealType,
   type LossReason,
   type StageRequirement,
 } from "@wave/shared";
@@ -136,12 +142,13 @@ export class UpdateStageDto extends PartialType(CreateStageDto, {
 }) {}
 export class CreateDealDto {
   @ApiProperty() @text("el nombre del negocio", 160, 2) title!: string;
-  @ApiProperty()
+  @ApiPropertyOptional({ description: "Monto estimado; opcional mientras no se conozca" })
+  @IsOptional()
   @numeric()
   @Min(0, { message: AMOUNT_INVALID })
   @Max(MAX_MONEY, { message: AMOUNT_INVALID })
   @IsNumber({ maxDecimalPlaces: 2 }, { message: AMOUNT_INVALID })
-  value!: number;
+  value?: number | null;
   @ApiProperty() @text("el pipeline") pipelineId!: string;
   @ApiProperty() @text("la etapa") stageId!: string;
   @ApiPropertyOptional() @IsOptional() @text("el contacto") contactId?:
@@ -150,6 +157,30 @@ export class CreateDealDto {
     string | null;
   @ApiPropertyOptional() @IsOptional() @text("el responsable") ownerId?:
     string | null;
+  @ApiPropertyOptional({ enum: DEAL_CHANNELS })
+  @IsOptional()
+  @IsIn([...DEAL_CHANNELS], { message: "Elige un canal de contacto válido." })
+  channel?: DealChannel | null;
+  @ApiPropertyOptional({ description: "Fecha del primer contacto (día de Ecuador)" })
+  @IsOptional()
+  @isoDate("Ingresa la fecha del primer contacto.")
+  contactedAt?: Date | null;
+  @ApiPropertyOptional({ maxLength: 120 })
+  @IsOptional()
+  @text("el detalle del canal", 120, 2)
+  channelDetail?: string | null;
+  @ApiPropertyOptional({ description: "Contexto o resumen de la primera interacción" })
+  @IsOptional()
+  @text("el contexto inicial", 2000, 2, true)
+  description?: string | null;
+  @ApiPropertyOptional({ enum: DEAL_PRIORITIES, default: "MEDIUM" })
+  @IsOptional()
+  @IsIn([...DEAL_PRIORITIES], { message: "Elige una prioridad válida." })
+  priority?: DealPriority;
+  @ApiPropertyOptional({ enum: DEAL_TYPES })
+  @IsOptional()
+  @IsIn([...DEAL_TYPES], { message: "Elige un tipo de negocio válido." })
+  dealType?: DealType | null;
   @ApiPropertyOptional()
   @IsOptional()
   @isoDate("Ingresa una fecha valida.")
@@ -459,6 +490,8 @@ export class BoardQueryDto extends PickType(PaginationDto, ["page"] as const) {
   @IsOptional()
   @text("la columna")
   column?: string;
+  @ApiPropertyOptional({ enum: DEAL_CHANNELS }) @IsOptional() @IsIn([...DEAL_CHANNELS]) channel?: DealChannel;
+  @ApiPropertyOptional({ enum: DEAL_PRIORITIES }) @IsOptional() @IsIn([...DEAL_PRIORITIES]) priority?: DealPriority;
 }
 export class ListDealsDto extends PaginationDto {
   @ApiPropertyOptional() @IsOptional() @text("el pipeline") pipelineId?: string;
@@ -469,4 +502,6 @@ export class ListDealsDto extends PaginationDto {
   @IsOptional()
   @IsIn([...DEAL_STATUSES], { message: "Elige un estado válido." })
   status?: DealStatus;
+  @ApiPropertyOptional({ enum: DEAL_CHANNELS }) @IsOptional() @IsIn([...DEAL_CHANNELS]) channel?: DealChannel;
+  @ApiPropertyOptional({ enum: DEAL_PRIORITIES }) @IsOptional() @IsIn([...DEAL_PRIORITIES]) priority?: DealPriority;
 }

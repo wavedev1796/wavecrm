@@ -4,6 +4,7 @@ import { IVA_SUGGESTIONS } from "@wave/shared";
 import { Alert } from "@/components/ui/alert";
 import { NEGOCIO } from "@/content/pipeline";
 import { authenticatedApi } from "@/lib/authenticated-api";
+import { appSettings, currentUser } from "@/lib/server-data";
 import { loadBilling } from "../../../../features/billing/load";
 import { dealFormOptions } from "../../../../features/pipeline/data";
 import { DealDetailTabs } from "../../../../features/pipeline/deal-detail-tabs";
@@ -17,18 +18,18 @@ export default async function DealPage({
   // El historial se pide aparte (paginado y con su propio alcance): un 404 suyo no oculta la ficha.
   const [response, me, settings, timeline, billing] = await Promise.all([
     authenticatedApi("/deals/" + encodeURIComponent(id)),
-    authenticatedApi("/auth/me"),
-    authenticatedApi("/settings"),
+    currentUser(),
+    appSettings(),
     loadTimeline("deals", id),
     loadBilling(id),
   ]);
   if (response.status === 404) notFound();
   // Solo un ADMIN reabre o modifica un negocio cerrado; el API lo exige igual (403).
-  const canReopen = me.ok && ((await me.json()) as { role?: string }).role === "ADMIN";
+  const canReopen = me?.role === "ADMIN";
   if (!response.ok) return <Alert tone="error">{NEGOCIO.errorCarga}</Alert>;
   const deal = (await response.json()) as DealDetail;
   // Si /settings falla, los productos nuevos arrancan con la primera sugerencia de IVA.
-  const taxRate = settings.ok ? ((await settings.json()) as { taxRate?: number }).taxRate : undefined;
+  const taxRate = (settings as { taxRate?: number } | null)?.taxRate;
   let options;
   try {
     options = await dealFormOptions();

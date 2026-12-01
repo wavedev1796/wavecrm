@@ -2,6 +2,9 @@ import type {
   ActivityStatus,
   ActivityType,
   BillingStatus,
+  DealChannel,
+  DealPriority,
+  DealType,
   DealStatus,
   DocumentCode,
   DocumentType,
@@ -33,7 +36,30 @@ export const TIPO_ACTIVIDAD = {
   EMAIL: "Correo",
   MEETING: "Reunión",
   TASK: "Tarea",
+  WHATSAPP: "WhatsApp",
 } as const satisfies Record<ActivityType, string>;
+
+export const CANAL_CONTACTO = {
+  WHATSAPP: "WhatsApp",
+  PHONE: "Teléfono",
+  EMAIL: "Correo",
+  WEB: "Web",
+  SOCIAL: "Redes sociales",
+  REFERRAL: "Referido",
+  IN_PERSON: "Presencial",
+  OTHER: "Otro",
+} as const satisfies Record<DealChannel, string>;
+
+export const PRIORIDAD_NEGOCIO = {
+  LOW: "Baja",
+  MEDIUM: "Media",
+  HIGH: "Alta",
+} as const satisfies Record<DealPriority, string>;
+
+export const TIPO_NEGOCIO = {
+  NEW_BUSINESS: "Nuevo negocio",
+  EXISTING_CLIENT: "Cliente existente",
+} as const satisfies Record<DealType, string>;
 
 export const TIPO_DOCUMENTO = {
   CEDULA: { etiqueta: "Cédula", ejemplo: "1712345675" },

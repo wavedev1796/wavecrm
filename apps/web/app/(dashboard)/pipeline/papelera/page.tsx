@@ -5,6 +5,7 @@ import { Alert } from "@/components/ui/alert";
 import { Card } from "@/components/ui/card";
 import { PAPELERA } from "@/content/pipeline";
 import { authenticatedApi } from "@/lib/authenticated-api";
+import { currentUser } from "@/lib/server-data";
 import { listQuery } from "@/lib/list-params";
 import { RejectedTrash } from "../../../../features/pipeline/rejected-trash";
 import type { RejectedDeal } from "../../../../features/pipeline/types";
@@ -22,9 +23,9 @@ export default async function TrashPage({ searchParams }: PageProps) {
   query.set("status", "REJECTED");
   const [response, me] = await Promise.all([
     authenticatedApi("/deals?" + query),
-    authenticatedApi("/auth/me"),
+    currentUser(),
   ]);
-  const canReopen = me.ok && ((await me.json()) as { role?: string }).role === "ADMIN";
+  const canReopen = me?.role === "ADMIN";
   const result = response.ok ? ((await response.json()) as DealList) : null;
   return (
     <div className="contacts-page">

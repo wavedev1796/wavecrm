@@ -53,7 +53,7 @@ export type Pending = { code: TransitionCheck; message: string };
 export const CHECK_MESSAGES: Record<TransitionCheck, string> = {
   CONTACT: "Asocia un contacto con correo o teléfono.",
   OWNER: "Asigna un responsable.",
-  INTERACTION: "Registra la primera interacción realizada: una llamada, un correo o una reunión.",
+  INTERACTION: "Registra la primera interacción realizada: una llamada, un correo, una reunión o un WhatsApp.",
   NEED: "Documenta la necesidad del cliente.",
   NEXT_ACTIVITY: "Programa la próxima actividad con fecha de hoy en adelante.",
   SOLUTION: "Define la solución de interés.",

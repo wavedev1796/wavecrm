@@ -19,6 +19,7 @@ import { ROL_USUARIO } from "@/content/catalogos";
 import { COMUN } from "@/content/comun";
 import { USUARIOS, type EstadoUsuario } from "@/content/usuarios";
 import { authenticatedApi } from "@/lib/authenticated-api";
+import { currentUser } from "@/lib/server-data";
 import { formatDate, initials } from "@/lib/format";
 import { SEARCH_MAX } from "@/lib/validation";
 import {
@@ -52,10 +53,7 @@ const PAGE_SIZE = 10;
 
 export default async function UsersPage({ searchParams }: PageProps) {
   const params = await searchParams;
-  const meResponse = await authenticatedApi("/auth/me");
-  const me = meResponse.ok
-    ? ((await meResponse.json()) as { id: string; role: string })
-    : null;
+  const me = await currentUser() as { id: string; role: string } | null;
   if (me?.role !== "ADMIN") redirect("/pipeline");
 
   const requestedPage = positivePage(params.page);

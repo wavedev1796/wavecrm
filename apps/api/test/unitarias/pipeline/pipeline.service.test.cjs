@@ -522,6 +522,20 @@ test("un alta en una etapa con requisitos lista lo que falta", async () => {
   assert.equal(created.ownerId, "user-1");
 });
 
+test("CRM-106: crea negocio sin monto y registra la primera interacción de WhatsApp como completada", async () => {
+  const { prisma, state } = mockPrisma();
+  await service(prisma).createDeal({
+    pipelineId: "pipe-1", stageId: "stage-a", title: "Prospecto", value: null,
+    companyId: "company-1", channel: "WHATSAPP", contactedAt: day(todayEc),
+    channelDetail: "Campaña noviembre", description: "Solicitó información de precios",
+  }, "user-1");
+  assert.equal(state.activities.length, 1);
+  assert.equal(state.activities[0].type, "WHATSAPP");
+  assert.equal(state.activities[0].status, "COMPLETED");
+  assert.equal(state.activities[0].description, "Solicitó información de precios");
+  assert.equal(state.activities[0].completedAt.toISOString(), ecDay(todayEc).toISOString());
+});
+
 test("CRM-21: no se crea un negocio directamente en una etapa de 100 %", async () => {
   const { prisma } = mockPrisma();
   await assert.rejects(

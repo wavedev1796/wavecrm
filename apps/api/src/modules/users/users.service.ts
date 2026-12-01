@@ -4,11 +4,13 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from "@nestjs/common";
 import { Prisma, UserRole } from "@wave/database";
 import * as argon2 from "argon2";
 import { createToken, hashToken, INVITATION_TTL_MS } from "../../common/tokens";
 import { MailerService } from "../mailer/mailer.service";
+import { ApiCacheService } from "../cache/api-cache.service";
 import { PrismaService } from "../prisma/prisma.service";
 import {
   ActivateInvitationDto,
@@ -36,6 +38,7 @@ export class UsersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly mailer: MailerService,
+    @Optional() private readonly cache = new ApiCacheService(),
   ) {}
 
   async list(query: ListUsersDto) {
@@ -122,6 +125,7 @@ export class UsersService {
       email: user.email,
       role: user.role,
     });
+    this.cache.deletePrefix("catalog:owners:");
     return toPublicUser(user);
   }
 
@@ -136,6 +140,7 @@ export class UsersService {
         data: dto,
         select: publicUserSelect,
       });
+      this.cache.deletePrefix("catalog:owners:");
       await this.audit(actorId, "USER_UPDATED", id, dto);
       return toPublicUser(updated);
     } catch (error) {
@@ -156,6 +161,7 @@ export class UsersService {
       data: { active: false, refreshTokenHash: null },
       select: publicUserSelect,
     });
+    this.cache.deletePrefix("catalog:owners:");
     await this.audit(actorId, "USER_DEACTIVATED", id);
     return toPublicUser(updated);
   }
@@ -172,6 +178,7 @@ export class UsersService {
       data: { active: true },
       select: publicUserSelect,
     });
+    this.cache.deletePrefix("catalog:owners:");
     await this.audit(actorId, "USER_REACTIVATED", id);
     return toPublicUser(updated);
   }
@@ -214,6 +221,7 @@ export class UsersService {
       }
       throw error;
     }
+    this.cache.deletePrefix("catalog:owners:");
     await this.audit(actorId, "USER_DELETED", id, { email: user.email });
   }
 
@@ -250,6 +258,7 @@ export class UsersService {
     });
     if (result.count !== 1)
       throw new BadRequestException("La invitación ya fue utilizada.");
+    this.cache.deletePrefix("catalog:owners:");
     return { message: "Cuenta activada correctamente." };
   }
 

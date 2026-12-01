@@ -1,0 +1,28 @@
+.analytics-page,.dashboard-page,.sales-goals{display:grid;gap:18px}
+.analytics-top,.dashboard-section-heading{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+.analytics-top p,.dashboard-section-heading p,.analytics-page p,.sales-goals>p{color:var(--wave-muted-strong);margin:0}
+.report-actions{display:flex;gap:8px;flex-wrap:wrap}
+.analytics-filters{display:flex;align-items:end;gap:12px;flex-wrap:wrap;padding:4px}
+.analytics-filters label{display:grid;gap:5px;font-size:.84rem;color:var(--wave-muted-strong)}
+.analytics-filters input{height:40px;padding:0 10px;border:1px solid var(--wave-line-strong);border-radius:8px;background:var(--wave-white);color:var(--wave-text)}
+.analytics-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
+.analytics-metric{display:grid;gap:8px;align-content:start}
+.analytics-metric>span,.analytics-metric>small{color:var(--wave-muted-strong)}
+.analytics-metric>strong{font-size:1.35rem;color:var(--wave-text)}
+.analytics-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.analytics-grid>.card,.analytics-page>.card{min-width:0}
+.analytics-page h2,.dashboard-page h2,.sales-goals h2{margin:0 0 12px;font-size:1rem}
+.analytics-page .card>p{margin:0 0 12px}
+.goal-edit-list,.goal-progress-list,.forecast-stage-list{display:grid;gap:8px}
+.goal-edit-row,.goal-progress-list>div,.forecast-stage-list>div{display:grid;grid-template-columns:minmax(160px,1fr) minmax(110px,180px) auto;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--wave-line)}
+.goal-edit-row .form-error,.goal-edit-row .form-success{grid-column:2 / -1}
+.goal-edit-row .form-error{color:var(--wave-danger)}.goal-edit-row .form-success{color:var(--wave-success)}
+.goal-team-summary{display:flex;gap:28px;flex-wrap:wrap;margin:14px 0}.goal-team-summary span{display:grid;gap:4px;color:var(--wave-muted-strong)}.goal-team-summary strong{color:var(--wave-text)}
+.forecast-stage-list>div{grid-template-columns:1fr auto auto}.forecast-stage-list span small,.forecast-stage-list>div>small,.goal-progress-list small{color:var(--wave-muted-strong)}
+.goal-progress-list>div{grid-template-columns:1fr auto auto}
+.goal-card-empty{font-size:.9rem!important}
+.goal-card>small{color:var(--text-muted);font-size:.72rem}
+.dashboard-period{text-transform:capitalize;color:var(--wave-muted-strong)}
+.dashboard-section-heading h2{margin:0 0 4px}
+@media(max-width:780px){.analytics-grid{grid-template-columns:1fr}.goal-edit-row{grid-template-columns:1fr minmax(120px,1fr)}.goal-edit-row>button{grid-column:2}.goal-edit-row .form-error,.goal-edit-row .form-success{grid-column:1/-1}}
+@media print{.sidebar,.topbar,.analytics-filters,.report-actions{display:none!important}.main-area{margin:0}.page-content{padding:0}.analytics-page{gap:10px}.analytics-metrics{grid-template-columns:repeat(3,1fr)}.card{break-inside:avoid;box-shadow:none!important}.analytics-grid{grid-template-columns:1fr 1fr}}

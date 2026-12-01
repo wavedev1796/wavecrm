@@ -77,7 +77,7 @@ test("crear desde una columna abre el modal con esa etapa y controles Wave", asy
   expect(within(modal).getByLabelText("Etapa", { exact: true })).toHaveValue("s2");
   for (const label of ["Pipeline", "Etapa", "Contacto", "Empresa", "Responsable"])
     expect(within(modal).getByLabelText(label, { exact: true })).toHaveClass("select-control");
-  expect(within(modal).getByLabelText("Monto (USD)")).toHaveClass("input");
+  expect(within(modal).getByLabelText("Monto estimado (USD)")).toHaveClass("input");
   expect(within(modal).queryByLabelText("Estado", { exact: true })).toBeNull();
 });
 test("el titulo de la tarjeta abre la ficha del negocio", () => {
@@ -90,7 +90,7 @@ test("con productos el monto se ve pero no se edita; al editar la etapa no cambi
   view(board({ stages: [{ ...stages[0]!, deals: [{ ...deal, _count: { items: 2 } }] }, stages[1]!] }));
   await user.click(screen.getByRole("button", { name: "Editar" }));
   const modal = screen.getByRole("dialog", { name: "Editar negocio" });
-  expect(within(modal).getByLabelText("Monto (USD)")).toHaveAttribute("readonly");
+  expect(within(modal).getByLabelText("Monto estimado (USD)")).toHaveAttribute("readonly");
   expect(within(modal).getByText("Se calcula con los productos de la ficha.")).toBeInTheDocument();
   // La etapa ya no es un selector deshabilitado: es una barra de avance de solo lectura.
   expect(within(modal).queryByRole("combobox", { name: "Etapa" })).toBeNull();
@@ -282,7 +282,7 @@ test("ver más pide la página siguiente de la columna, la añade y se reinicia 
   const data = board({ stages: [{ ...stages[0]!, count: 12 }, stages[1]!] });
   const { rerender } = view(data);
   await user.click(screen.getByRole("button", { name: "Ver más (quedan 11)" }));
-  expect(loadColumnAction).toHaveBeenCalledWith("p1", "s1", 2);
+  expect(loadColumnAction).toHaveBeenCalledWith("p1", "s1", 2, { channel: "", priority: "" });
   expect(await screen.findByRole("article", { name: "Negocio Otra cuenta" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Ver más (quedan 10)" })).toBeInTheDocument();
 

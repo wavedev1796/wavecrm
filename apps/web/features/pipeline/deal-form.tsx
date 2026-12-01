@@ -11,7 +11,9 @@ import { Alert } from "@/components/ui/alert";
 import { invalidProps } from "@/components/ui/field-error";
 import { useFieldErrors } from "@/components/form/use-field-errors";
 import { PIPELINE } from "@/content/pipeline";
+import { CANAL_CONTACTO, PRIORIDAD_NEGOCIO, TIPO_NEGOCIO } from "@/content/catalogos";
 import { saveDeal } from "./actions";
+import { todayEcuador } from "./deal-validation";
 import { StageProgress } from "./stage-progress";
 import {
   emptyDeal,
@@ -31,6 +33,12 @@ const ICONS: Record<keyof DealValues, FieldIconName> = {
   companyId: "empresa",
   ownerId: "responsable",
   expectedClose: "fecha",
+  channel: "tipo",
+  contactedAt: "fecha",
+  channelDetail: "texto",
+  description: "texto",
+  priority: "tipo",
+  dealType: "tipo",
 };
 
 type Props = {
@@ -63,14 +71,21 @@ export function DealForm({
       stageId,
       ...(deal && {
         title: deal.title,
-        value: formatAmount(deal.value),
+        value: deal.value == null ? "" : formatAmount(deal.value),
         pipelineId: deal.pipelineId,
         stageId: deal.stageId,
         contactId: deal.contactId ?? "",
         companyId: deal.companyId ?? "",
         ownerId: deal.ownerId ?? "",
         expectedClose: deal.expectedClose?.slice(0, 10) ?? "",
+        channel: deal.channel ?? "",
+        contactedAt: deal.contactedAt?.slice(0, 10) ?? todayEcuador(),
+        channelDetail: deal.channelDetail ?? "",
+        description: deal.description ?? "",
+        priority: deal.priority ?? "MEDIUM",
+        dealType: deal.dealType ?? "",
       }),
+      ...(!deal && { contactedAt: todayEcuador() }),
     },
   };
   const [state, action, pending] = useActionState(saveDeal, initial);
@@ -145,15 +160,14 @@ export function DealForm({
               />
             </Field>
           </div>
-          <Field {...field("value", "Monto (USD)", true)}>
+          <Field {...field("value", "Monto estimado (USD)")}>
             <Input
               {...props("value")}
-              required
               readOnly={locked}
               inputMode="decimal"
               type="text"
               defaultValue={state.values.value}
-              placeholder="0,00"
+              placeholder="Por definir"
               {...(locked && { "aria-describedby": "deal-value-hint" })}
             />
             {locked && (
@@ -170,6 +184,34 @@ export function DealForm({
               defaultValue={state.values.expectedClose}
             />
           </Field>
+          <Field {...field("channel", "Canal de contacto", !deal)}>
+            <Select {...props("channel")} defaultValue={state.values.channel} required={!deal}>
+              <option value="">Selecciona un canal</option>
+              {Object.entries(CANAL_CONTACTO).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+            </Select>
+          </Field>
+          <Field {...field("contactedAt", "Fecha del primer contacto")}>
+            <Input {...props("contactedAt")} type="date" max={todayEcuador()} defaultValue={state.values.contactedAt} />
+          </Field>
+          <Field {...field("channelDetail", "Detalle del canal")}>
+            <Input {...props("channelDetail")} maxLength={120} defaultValue={state.values.channelDetail} placeholder="Ej. campaña, referido, número" />
+          </Field>
+          <Field {...field("priority", "Prioridad")}>
+            <Select {...props("priority")} defaultValue={state.values.priority}>
+              {Object.entries(PRIORIDAD_NEGOCIO).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+            </Select>
+          </Field>
+          <Field {...field("dealType", "Tipo de negocio")}>
+            <Select {...props("dealType")} defaultValue={state.values.dealType}>
+              <option value="">Sin especificar</option>
+              {Object.entries(TIPO_NEGOCIO).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+            </Select>
+          </Field>
+          <div className="deal-form-wide">
+            <Field {...field("description", "Contexto del primer contacto")}>
+              <textarea {...props("description")} className="input deal-textarea" maxLength={2000} rows={3} defaultValue={state.values.description} placeholder="¿Qué necesita el cliente y qué conversaron?" />
+            </Field>
+          </div>
           {/* Al editar, la etapa cambia solo por el tablero o la ficha: así pasa por las reglas de transición. */}
           {deal && <input type="hidden" name="pipelineId" value={selectedPipeline} />}
           {deal && <input type="hidden" name="stageId" value={selectedStage} />}

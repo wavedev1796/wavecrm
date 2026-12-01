@@ -4,6 +4,7 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
   ServiceUnavailableException,
   UnprocessableEntityException,
 } from "@nestjs/common";
@@ -12,6 +13,7 @@ import type { BillingHandoff, BillingStatus } from "@wave/database";
 import { BILLING_UNREACHABLE as UNREACHABLE } from "@wave/shared";
 import { ownerScope, type Actor } from "../pipeline/pipeline.service";
 import { PrismaService } from "../prisma/prisma.service";
+import { ApiCacheService } from "../cache/api-cache.service";
 import type { EmailBillingDto, ReissueBillingDto, SendBillingDto } from "./billing.dto";
 import { billingStatus, buyerOptions, toBuyer, toInvoiceLines } from "./billing-rules";
 
@@ -67,6 +69,7 @@ export class BillingService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
+    @Optional() private readonly cache = new ApiCacheService(),
   ) {}
 
   async find(dealId: string, actor: Actor) {
@@ -112,6 +115,7 @@ export class BillingService {
       where: { quoteId: quote.id },
       data: { ...data, attempts: { increment: 1 } },
     });
+    this.cache.deletePrefix("analytics:");
     await this.audit(result.ok ? "BILLING_SENT" : "BILLING_FAILED", dealId, actor, {
       quoteNumber: quote.number,
       status: data.status,
@@ -130,12 +134,14 @@ export class BillingService {
     const result = await this.call(cfg, `/api/v1/facturas/por-venta/${quote.id}${query}`);
     if (!result.ok) {
       const restored = await this.prisma.billingHandoff.update({ where: { quoteId: quote.id }, data: { status: row.status } });
+      this.cache.deletePrefix("analytics:");
       // 404: aún no existe en Billing, la fila queda como estaba.
       if (result.status === 404) return this.view(restored, quote.number);
       throw result.reachable ? new UnprocessableEntityException(result.message) : new BadGatewayException(result.message);
     }
     const data = fromBilling(result.data);
     const saved = await this.prisma.billingHandoff.update({ where: { quoteId: quote.id }, data });
+    this.cache.deletePrefix("analytics:");
     if (data.status !== row.status) {
       await this.audit("BILLING_STATUS", dealId, actor, { quoteNumber: quote.number, from: row.status, status: data.status });
     }
@@ -156,10 +162,12 @@ export class BillingService {
       // Sin respuesta: la reemisión pudo haber ocurrido, así que no se vuelve a ofrecer la clave vieja; Consultar reconcilia desde FAILED.
       const data = result.reachable ? { status: row.status } : { status: "FAILED" as const, messages: [UNREACHABLE] };
       await this.prisma.billingHandoff.update({ where: { quoteId: quote.id }, data: { ...data, buyer: row.buyer as never } });
+      this.cache.deletePrefix("analytics:");
       throw result.reachable ? new UnprocessableEntityException(result.message) : new BadGatewayException(UNREACHABLE);
     }
     const data = fromBilling(result.data);
     const saved = await this.prisma.billingHandoff.update({ where: { quoteId: quote.id }, data: { ...data, attempts: { increment: 1 } } });
+    this.cache.deletePrefix("analytics:");
     await this.audit("BILLING_REISSUED", dealId, actor, {
       quoteNumber: quote.number,
       previousAccessKey: row.accessKey,
@@ -274,6 +282,7 @@ export class BillingService {
     if (!previous) {
       try {
         await this.prisma.billingHandoff.create({ data: { quoteId, ...data } as never });
+        this.cache.deletePrefix("analytics:");
         return null;
       } catch (error) {
         // P2002: otra petición creó la fila primero (quoteId único).
@@ -288,6 +297,7 @@ export class BillingService {
       },
       data: data as never,
     });
+    if (count) this.cache.deletePrefix("analytics:");
     if (count) return null;
     const current = await this.prisma.billingHandoff.findUnique({ where: { quoteId } });
     if (current && DELIVERED.includes(current.status)) return current;

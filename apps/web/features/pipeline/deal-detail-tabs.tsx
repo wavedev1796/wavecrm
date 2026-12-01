@@ -24,7 +24,7 @@ import { Info } from "@/components/data/detail-info";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { ESTADO_COTIZACION, ESTADO_NEGOCIO, MOTIVO_CIERRE } from "@/content/catalogos";
+import { CANAL_CONTACTO, ESTADO_COTIZACION, ESTADO_NEGOCIO, MOTIVO_CIERRE, PRIORIDAD_NEGOCIO, TIPO_NEGOCIO } from "@/content/catalogos";
 import { NEGOCIO, TABLERO } from "@/content/pipeline";
 import { formatDateTime, formatDay, formatMoney } from "@/lib/format";
 import { formatPhone } from "@/lib/phone";
@@ -96,12 +96,14 @@ export function DealDetailTabs({
         </div>
         <div className="deal-profile-value-box">
           <span>{text.valorNegocio}</span>
-          <strong>{formatMoney(deal.value, deal.currency)}</strong>
+          <strong>{deal.value == null ? "Por definir" : formatMoney(deal.value, deal.currency)}</strong>
         </div>
         <div className="deal-profile-footer">
           <div className="contact-tags">
             <Badge tone={tone[deal.status]}>{ESTADO_NEGOCIO[deal.status]}</Badge>
             <Badge tone="neutral"><i className="deal-stage-dot" style={{ background: deal.stage.color ?? "var(--wave-blue)" }} aria-hidden />{deal.stage.name}</Badge>
+            {deal.channel && <Badge tone="neutral">{CANAL_CONTACTO[deal.channel]}</Badge>}
+            {deal.priority === "HIGH" && <Badge tone="warning">Prioridad {PRIORIDAD_NEGOCIO.HIGH.toLowerCase()}</Badge>}
             {deal.atRisk && <Badge tone="warning"><TriangleAlert aria-hidden className="deal-risk-icon" />{TABLERO.enRiesgo} · {TABLERO.sinActividad(deal.idleDays ?? 0)}</Badge>}
           </div>
           {hasActions && (
@@ -203,8 +205,13 @@ function DealOverview({
             <Info icon={<Mail />} label={fields.correo} value={deal.contact?.email ?? deal.company?.email} />
             <Info icon={<Phone />} label={fields.telefono} value={contactPhone && formatPhone(contactPhone)} />
             <Info icon={<UserRound />} label={fields.responsable} value={deal.owner?.name} />
+            <Info icon={<CalendarDays />} label="Primer contacto" value={deal.contactedAt && formatDay(deal.contactedAt)} />
+            <Info icon={<BadgeCheck />} label="Canal de contacto" value={deal.channel ? `${CANAL_CONTACTO[deal.channel]}${deal.channelDetail ? ` · ${deal.channelDetail}` : ""}` : "Sin registrar"} />
+            <Info icon={<BadgeCheck />} label="Prioridad" value={PRIORIDAD_NEGOCIO[deal.priority ?? "MEDIUM"]} />
+            <Info icon={<BriefcaseBusiness />} label="Tipo de negocio" value={deal.dealType ? TIPO_NEGOCIO[deal.dealType] : "Sin especificar"} />
             <Info icon={<CalendarDays />} label={fields.cierreEstimado} value={deal.expectedClose && formatDay(deal.expectedClose)} />
           </dl>
+          {deal.description && <div className="deal-first-contact-context"><strong>Contexto del primer contacto</strong><p>{deal.description}</p></div>}
           {(deal.status !== "OPEN") && (
             <div className="deal-overview-closed">
               <h3><CalendarCheck aria-hidden />{close.titulo}</h3>
@@ -225,7 +232,7 @@ function DealOverview({
               <div><dt>{NEGOCIO.abonos.abonado}</dt><dd>{formatMoney(deal.balance.paid)}</dd></div>
               <div><dt>{NEGOCIO.abonos.saldo}</dt><dd>{formatMoney(deal.balance.pending)}</dd></div>
             </dl>
-          ) : <b>{formatMoney(deal.value, deal.currency)}</b>}
+          ) : <b>{deal.value == null ? "Por definir" : formatMoney(deal.value, deal.currency)}</b>}
           <Button type="button" variant="ghost" onClick={() => onSelect("payments")}><Wallet aria-hidden />{text.verTodosAbonos}</Button>
         </Card>
 

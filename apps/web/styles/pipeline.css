@@ -178,6 +178,15 @@
   align-items: flex-start;
   gap: 8px;
 }
+
+.deal-card-tags { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .55rem; }
+.deal-channel-tag, .deal-priority-tag { border-radius: 999px; padding: .2rem .55rem; font-size: .75rem; line-height: 1.35; background: var(--surface-muted, #f2f4f7); color: var(--text-secondary, #536174); }
+.deal-priority-tag--high { background: #fff2e7; color: #984b00; }
+.deal-first-contact-context { border-top: 1px solid var(--wave-line); margin-top: .75rem; padding-top: .75rem; }
+.deal-first-contact-context p { margin: .3rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.deal-textarea { width: 100%; min-height: 5rem; resize: vertical; }
+.pipeline-filters { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.pipeline-filters label { font-size: .85rem; font-weight: 600; }
 .deal-title {
   text-decoration: none;
   font-weight: 700;

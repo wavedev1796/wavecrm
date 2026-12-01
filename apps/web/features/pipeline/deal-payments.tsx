@@ -27,9 +27,9 @@ export function DealPayments({ deal, canDelete }: Readonly<{ deal: DealDetail; c
   const [pending, startTransition] = useTransition();
   const payments = deal.payments ?? [];
   const today = todayEcuador();
-  const amountDue = deal.balance?.due ?? deal.value;
+  const amountDue = deal.balance?.due ?? deal.value ?? "0";
   const amountPaid = deal.balance?.paid ?? "0";
-  const balancePending = deal.balance?.pending ?? deal.value;
+  const balancePending = deal.balance?.pending ?? deal.value ?? "0";
   const summary = [
     { label: texto.porCobrar, value: amountDue, icon: Wallet, tone: "blue", help: texto.porCobrarAyuda },
     { label: texto.abonado, value: amountPaid, icon: BadgeCheck, tone: "success" },

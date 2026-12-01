@@ -185,7 +185,7 @@ test("P1 y P6: la ficha avisa «En riesgo» y muestra los abonos; solo un ADMIN 
   expect(screen.getByRole("heading", { name: /Saldo pendiente/ })).toBeInTheDocument();
   expect(screen.getAllByText(/35,00/).length).toBeGreaterThan(0);
   await user.click(screen.getByRole("tab", { name: /^Abonos/ }));
-  expect(screen.getByRole("heading", { name: /Abonos/ })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: /^Abonos$/ })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /Borrar el abono/ })).toBeNull();
   unmount();
   serve({ ...deal, atRisk: false }, "ADMIN");

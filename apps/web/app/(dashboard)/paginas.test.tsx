@@ -6,11 +6,17 @@ import ConfiguracionPage from "./configuracion/page";
 import ReportesPage from "./reportes/page";
 
 vi.mock("@/lib/authenticated-api", () => ({
-  authenticatedApi: vi.fn(async (path: string) =>
-    path.startsWith("/activities")
-      ? Response.json({ data: [], meta: { pending: 0, overdue: 0 } })
-      : Response.json([{ id: "u1", name: "Ana" }]),
-  ),
+  authenticatedApi: vi.fn(async (path: string) => {
+    if (path.startsWith("/activities")) return Response.json({ data: [], meta: { pending: 0, overdue: 0 } });
+    if (path === "/auth/me") return Response.json({ id: "u1", role: "ADMIN" });
+    if (path === "/settings") return Response.json({ taxRate: 12 });
+    if (path.startsWith("/analytics/summary")) return Response.json({ openDealsCount: 0, openSubtotal: "0.00", openTotalWithTax: "0.00", wonCount: 0, wonSubtotal: "0.00", wonTotalWithTax: "0.00", lostCount: 0, lostSubtotal: "0.00", rejectedCount: 0, invoicedCount: 0, invoicedSubtotal: "0.00", winRate: null });
+    if (path.startsWith("/analytics/forecast")) return Response.json({ openSubtotal: "0.00", weightedForecast: "0.00", wonMonthSubtotal: "0.00", byStage: [] });
+    if (path.startsWith("/analytics/goals")) return Response.json({ year: 2026, month: 11, rows: [], totalGoal: "0.00", totalWonSubtotal: "0.00" });
+    if (path.startsWith("/analytics/")) return Response.json([]);
+    if (path.startsWith("/users")) return Response.json({ data: [] });
+    return Response.json([{ id: "u1", name: "Ana" }]);
+  }),
 }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
@@ -31,24 +37,28 @@ test("la agenda de actividades carga una lista real y las otras secciones pendie
     screen.getByText("No hay actividades en este rango"),
   ).toBeInTheDocument();
   activities.unmount();
-  render(<ReportesPage />);
-  expect(screen.getByRole("heading", { name: "Reportes comerciales" })).toBeInTheDocument();
+  render(await ReportesPage({ searchParams: Promise.resolve({}) }));
+  expect(screen.getByRole("heading", { name: "Embudo por etapa" })).toBeInTheDocument();
 });
 
 /** /auth/me dice el rol; /settings, el IVA general. */
 function serveSettings(role: string) {
   vi.mocked(authenticatedApi).mockImplementation(async (path: string) =>
-    path === "/auth/me" ? Response.json({ id: "u1", role }) : Response.json({ taxRate: 12 }),
+    path === "/auth/me"
+      ? Response.json({ id: "u1", role })
+      : path === "/settings"
+        ? Response.json({ taxRate: 12 })
+        : Response.json({ year: 2026, month: 11, rows: [], totalGoal: "0.00", totalWonSubtotal: "0.00" }),
   );
 }
 
 test("configuración: un administrador ve el IVA general guardado", async () => {
   serveSettings("ADMIN");
-  render(await ConfiguracionPage());
+  render(await ConfiguracionPage({ searchParams: Promise.resolve({}) }));
   expect(screen.getByLabelText(/IVA general/)).toHaveValue("12");
 });
 
 test("configuración: quien no es administrador vuelve al pipeline", async () => {
   serveSettings("VENDEDOR");
-  await expect(ConfiguracionPage()).rejects.toThrow("NEXT_REDIRECT /pipeline");
+  await expect(ConfiguracionPage({ searchParams: Promise.resolve({}) })).rejects.toThrow("NEXT_REDIRECT /pipeline");
 });

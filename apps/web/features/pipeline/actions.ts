@@ -56,7 +56,7 @@ export async function saveDeal(
   for (const key of Object.keys(values) as (keyof DealValues)[])
     values[key] = formText(form, key);
   const locked = form.get("valueLocked") === "1";
-  const fieldErrors = validateDeal(values);
+  const fieldErrors = validateDeal(values, !formText(form, "id"));
   if (Object.keys(fieldErrors).length) return { values, fieldErrors };
   const id = formText(form, "id");
   const result = await request(
@@ -64,13 +64,19 @@ export async function saveDeal(
     id ? "PATCH" : "POST",
     {
       title: values.title,
-      ...(!locked && { value: parseAmount(values.value) }),
+      ...(!locked && { value: values.value ? parseAmount(values.value) : null }),
       pipelineId: values.pipelineId,
       stageId: values.stageId,
       contactId: values.contactId || null,
       companyId: values.companyId || null,
       ...(values.ownerId && { ownerId: values.ownerId }),
       expectedClose: values.expectedClose ? utcDay(values.expectedClose) : null,
+      channel: values.channel || null,
+      contactedAt: values.contactedAt ? utcDay(values.contactedAt) : null,
+      channelDetail: values.channelDetail || null,
+      description: values.description || null,
+      priority: values.priority || "MEDIUM",
+      dealType: values.dealType || null,
     },
   );
   if (result.error)
@@ -300,8 +306,10 @@ export async function completeTransitionAction(
 }
 
 /** "Ver más": la página siguiente de una columna del tablero. */
-export async function loadColumnAction(pipelineId: string, column: string, page: number) {
+export async function loadColumnAction(pipelineId: string, column: string, page: number, filters: { channel: string; priority: string } = { channel: "", priority: "" }) {
   const query = new URLSearchParams({ pipelineId, column, page: String(page) });
+  if (filters.channel) query.set("channel", filters.channel);
+  if (filters.priority) query.set("priority", filters.priority);
   return request("/deals/board?" + query.toString(), "GET") as Promise<{
     error?: string;
     data?: { deals: Deal[] };

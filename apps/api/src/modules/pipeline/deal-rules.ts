@@ -58,10 +58,10 @@ export function dealTotals(items: readonly Line[]) {
  * lo abonado y el saldo. Única regla para la ficha y para rechazar un abono que pase el saldo.
  */
 export function paymentBalance(
-  deal: { value: Prisma.Decimal.Value; items: readonly Line[] },
+  deal: { value: Prisma.Decimal.Value | null; items: readonly Line[] },
   payments: readonly { amount: Prisma.Decimal.Value }[],
 ) {
-  const due = deal.items.length ? dealTotals(deal.items).total : new Prisma.Decimal(deal.value);
+  const due = deal.items.length ? dealTotals(deal.items).total : new Prisma.Decimal(deal.value ?? 0);
   const paid = payments.reduce((sum, payment) => sum.plus(payment.amount), new Prisma.Decimal(0));
   return { due, paid, pending: due.minus(paid) };
 }
@@ -101,7 +101,13 @@ export function staleness(
 
 type Editable = {
   title: string;
-  value: Prisma.Decimal.Value;
+  value: Prisma.Decimal.Value | null;
+  channel?: string | null;
+  contactedAt?: Date | null;
+  channelDetail?: string | null;
+  description?: string | null;
+  priority?: string;
+  dealType?: string | null;
   expectedClose?: Date | null;
   need?: string | null;
   solution?: string | null;
@@ -120,6 +126,12 @@ const money = (value: Prisma.Decimal.Value | null | undefined) =>
 const view = (deal: Editable) => ({
   title: deal.title,
   value: money(deal.value),
+  channel: deal.channel ?? null,
+  contactedAt: deal.contactedAt ? new Date(deal.contactedAt).toISOString() : null,
+  channelDetail: deal.channelDetail ?? null,
+  description: deal.description ?? null,
+  priority: deal.priority ?? "MEDIUM",
+  dealType: deal.dealType ?? null,
   contact: deal.contact ? `${deal.contact.firstName} ${deal.contact.lastName}` : null,
   company: deal.company?.name ?? null,
   owner: deal.owner?.name ?? null,

@@ -27,7 +27,7 @@ export function DealJourney({ deal }: Readonly<{ deal: JourneyDeal }>) {
         </span>
         {step && <span>{step}</span>}
       </div>
-      <b>{formatMoney(deal.value, deal.currency)}</b>
+      <b>{deal.value == null ? "Por definir" : formatMoney(deal.value, deal.currency)}</b>
     </article>
   );
 }

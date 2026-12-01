@@ -30,6 +30,29 @@ enum ActivityType {
   EMAIL
   MEETING
   TASK
+  WHATSAPP
+}
+
+enum DealChannel {
+  WHATSAPP
+  PHONE
+  EMAIL
+  WEB
+  SOCIAL
+  REFERRAL
+  IN_PERSON
+  OTHER
+}
+
+enum DealPriority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum DealType {
+  NEW_BUSINESS
+  EXISTING_CLIENT
 }
 
 enum ActivityStatus {
@@ -106,6 +129,8 @@ model User {
   noteMentions       NoteMention[]
   auditLogs          AuditLog[]
   dealPayments       DealPayment[]
+  salesGoals         SalesGoal[]
+  createdSalesGoals  SalesGoal[] @relation("SalesGoalCreator")
   createdAt          DateTime    @default(now())
   updatedAt          DateTime    @updatedAt
 
@@ -215,9 +240,15 @@ model Stage {
 model Deal {
   id            String       @id @default(cuid())
   title         String
-  value         Decimal      @db.Decimal(14, 2)
+  value         Decimal?     @db.Decimal(14, 2)
   currency      String       @default("USD")
   status        DealStatus   @default(OPEN)
+  channel       DealChannel?
+  contactedAt   DateTime?
+  channelDetail String?      @db.VarChar(120)
+  description   String?
+  priority      DealPriority @default(MEDIUM)
+  dealType      DealType?
   expectedClose DateTime?
   closedAt      DateTime?
   lossReason    LossReason?
@@ -254,6 +285,9 @@ model Deal {
   @@index([companyId])
   @@index([contactId])
   @@index([ownerId, expectedClose])
+  @@index([status, closedAt, ownerId])
+  @@index([channel])
+  @@index([priority])
 }
 
 model DealStageHistory {
@@ -447,6 +481,23 @@ model AuditLog {
 
   @@index([entityType, entityId, createdAt])
   @@index([userId, createdAt])
+}
+
+/// Meta mensual de un vendedor; el avance se calcula al consultar sobre negocios WON actuales.
+model SalesGoal {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  year        Int
+  month       Int
+  amount      Decimal  @db.Decimal(14, 2)
+  createdById String
+  createdBy   User     @relation("SalesGoalCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([userId, year, month])
+  @@index([year, month])
 }
 
 enum BillingStatus {

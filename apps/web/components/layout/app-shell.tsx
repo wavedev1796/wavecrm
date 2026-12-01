@@ -6,6 +6,7 @@ import {
   Building2,
   CalendarDays,
   FileText,
+  Gauge,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -24,13 +25,23 @@ import { MARCA } from "@/content/comun";
 import { NAVEGACION } from "@/content/navegacion";
 import { initials } from "@/lib/format";
 import { Input } from "@/components/ui/input";
+import { formatMoney } from "@/lib/format";
 
 const navItems = [
+  { href: "/dashboard", label: NAVEGACION.menu.dashboard, icon: Gauge },
   { href: "/pipeline", label: NAVEGACION.menu.pipeline, icon: LayoutDashboard },
   { href: "/contactos", label: NAVEGACION.menu.contactos, icon: Users },
   { href: "/empresas", label: NAVEGACION.menu.empresas, icon: Building2 },
-  { href: "/cotizaciones", label: NAVEGACION.menu.cotizaciones, icon: FileText },
-  { href: "/actividades", label: NAVEGACION.menu.actividades, icon: CalendarDays },
+  {
+    href: "/cotizaciones",
+    label: NAVEGACION.menu.cotizaciones,
+    icon: FileText,
+  },
+  {
+    href: "/actividades",
+    label: NAVEGACION.menu.actividades,
+    icon: CalendarDays,
+  },
   { href: "/reportes", label: NAVEGACION.menu.reportes, icon: BarChart3 },
 ];
 
@@ -45,7 +56,8 @@ function headerForPath(pathname: string) {
   if (exact) return exact;
   if (pathname.startsWith("/contactos/")) return NAVEGACION.fichaContacto;
   if (pathname.startsWith("/empresas/")) return NAVEGACION.fichaEmpresa;
-  if (pathname.startsWith("/cotizaciones/")) return NAVEGACION.documentoCotizacion;
+  if (pathname.startsWith("/cotizaciones/"))
+    return NAVEGACION.documentoCotizacion;
   return NAVEGACION.porDefecto;
 }
 
@@ -53,11 +65,18 @@ export function AppShell({
   children,
   user,
   logoutAction,
+  salesSummary,
 }: Readonly<{
   children: React.ReactNode;
   user: ShellUser;
   /** Server action de cierre de sesión; la pasa el layout para que el shell no dependa de app/. */
   logoutAction: () => Promise<void>;
+  salesSummary?: {
+    goal: string | null;
+    won: string;
+    forecast: string | null;
+    progress: number | null;
+  };
 }>) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -87,8 +106,16 @@ export function AppShell({
             ...navItems,
             ...(user?.role === "ADMIN"
               ? [
-                  { href: "/usuarios", label: NAVEGACION.menu.usuarios, icon: UserCog },
-                  { href: "/configuracion", label: NAVEGACION.menu.configuracion, icon: Settings },
+                  {
+                    href: "/usuarios",
+                    label: NAVEGACION.menu.usuarios,
+                    icon: UserCog,
+                  },
+                  {
+                    href: "/configuracion",
+                    label: NAVEGACION.menu.configuracion,
+                    icon: Settings,
+                  },
                 ]
               : []),
           ].map(({ href, label, icon: Icon }) => {
@@ -111,21 +138,40 @@ export function AppShell({
 
         <div className="goal-card">
           <span>{NAVEGACION.shell.metaDelMes}</span>
-          <strong>
-            $15.9k <small>/ $23k</small>
-          </strong>
-          <div className="goal-track">
-            <span />
-          </div>
+          {salesSummary?.goal == null ? (
+            <strong className="goal-card-empty">Sin meta configurada</strong>
+          ) : (
+            <>
+              <strong>
+                {formatMoney(salesSummary.won)}{" "}
+                <small>/ {formatMoney(salesSummary.goal)}</small>
+              </strong>
+              <div className="goal-track">
+                <span
+                  style={{
+                    width: `${Math.min(salesSummary.progress ?? 0, 100)}%`,
+                  }}
+                />
+              </div>
+              <small>
+                {salesSummary.progress == null
+                  ? "Sin meta configurada"
+                  : `${salesSummary.progress}% de avance`}
+              </small>
+            </>
+          )}
+          {salesSummary?.forecast != null && (
+            <small>Pronóstico: {formatMoney(salesSummary.forecast)}</small>
+          )}
         </div>
 
         <form className="profile-card" action={logoutAction}>
-          <span className="avatar">{initials(user?.name) || MARCA.inicial}</span>
+          <span className="avatar">
+            {initials(user?.name) || MARCA.inicial}
+          </span>
           <span>
             <strong>{user?.name ?? NAVEGACION.shell.usuario}</strong>
-            <small>
-              {ROL_USUARIO[user?.role ?? "VENDEDOR"]}
-            </small>
+            <small>{ROL_USUARIO[user?.role ?? "VENDEDOR"]}</small>
           </span>
           <button
             className="icon-button"
@@ -178,4 +224,3 @@ export function AppShell({
     </div>
   );
 }
-

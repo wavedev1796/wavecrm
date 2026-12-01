@@ -117,7 +117,7 @@ export function RejectedTrash({ deals, canReopen, children }: Readonly<Props>) {
                   </span>
                 </span>
               </td>
-              <td className="deal-items-money">{formatMoney(deal.value, deal.currency)}</td>
+              <td className="deal-items-money">{deal.value == null ? "Por definir" : formatMoney(deal.value, deal.currency)}</td>
               <td>
                 <span className="contact-cell">
                   <span>

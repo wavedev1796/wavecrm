@@ -11,6 +11,7 @@ const PIPELINE: Cabecera = {
 export const NAVEGACION = {
   menu: {
     pipeline: "Pipeline",
+    dashboard: "Dashboard",
     contactos: "Contactos",
     empresas: "Empresas",
     cotizaciones: "Cotizaciones",
@@ -21,6 +22,7 @@ export const NAVEGACION = {
   },
   cabeceras: {
     "/pipeline": PIPELINE,
+    "/dashboard": { title: "Dashboard comercial", subtitle: "Resultados del mes y pronóstico ponderado" },
     // Demo: dato inventado, reemplazar por datos reales.
     "/contactos": { title: "Contactos", subtitle: "248 contactos · 62 empresas" },
     "/contactos/importar": {

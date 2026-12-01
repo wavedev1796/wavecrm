@@ -3,6 +3,7 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Optional,
   NotFoundException,
   ServiceUnavailableException,
   UnprocessableEntityException,
@@ -52,6 +53,7 @@ import {
   type Pending,
 } from "./stage-gates";
 import { assertReminder } from "../activities/activities.service";
+import { ApiCacheService } from "../cache/api-cache.service";
 
 const dealInclude = {
   stage: true,
@@ -134,18 +136,20 @@ const gateInclude = {
 } satisfies Prisma.DealInclude;
 type GateDeal = Prisma.DealGetPayload<{ include: typeof gateInclude }>;
 /** Filtro único de una columna del tablero: una etapa muestra sus abiertos y ganados; LOST, los perdidos. Los rechazados, solo la papelera. */
-const columnWhere = (pipelineId: string, column: string): Prisma.DealWhereInput =>
-  column === "LOST"
-    ? { pipelineId, status: "LOST" }
-    : { pipelineId, stageId: column, status: { in: ["OPEN", "WON"] } };
+const columnWhere = (pipelineId: string, column: string, filter: { channel?: string; priority?: string } = {}): Prisma.DealWhereInput => ({
+  ...(column === "LOST" ? { pipelineId, status: "LOST" as const } : { pipelineId, stageId: column, status: { in: ["OPEN", "WON"] as const } }),
+  ...(filter.channel ? { channel: filter.channel as any } : {}),
+  ...(filter.priority ? { priority: filter.priority as any } : {}),
+});
 const FORBIDDEN_CLOSED =
   "Solo un administrador puede reversar o modificar un negocio cerrado.";
 
 @Injectable()
 export class PipelineService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, @Optional() private readonly cache = new ApiCacheService()) {}
 
   async listProducts(query: ListProductsDto, actor: Actor) {
+    return this.cache.getOrSet(`catalog:products:${actor.role}:${actor.id}:${JSON.stringify(query)}`, 300_000, async () => {
     const where: Prisma.ProductWhereInput = {
       ...(actor.role !== "ADMIN" || !query.includeInactive ? { isActive: true } : {}),
       ...(query.search && {
@@ -165,6 +169,7 @@ export class PipelineService {
       this.prisma.product.count({ where }),
     ]);
     return { data, meta: { page: query.page, limit: query.limit, total, totalPages: Math.ceil(total / query.limit) } };
+    });
   }
   async findProduct(id: string, actor: Actor) {
     const product = await this.prisma.product.findFirst({
@@ -204,17 +209,17 @@ export class PipelineService {
   }
 
   listOwners() {
-    return this.prisma.user.findMany({
+    return this.cache.getOrSet("catalog:owners:active", 300_000, () => this.prisma.user.findMany({
       where: { active: true, activatedAt: { not: null } },
       select: { id: true, name: true },
       orderBy: [{ name: "asc" }, { id: "asc" }],
-    });
+    }));
   }
   listPipelines() {
-    return this.prisma.pipeline.findMany({
+    return this.cache.getOrSet("catalog:pipelines:stages", 300_000, () => this.prisma.pipeline.findMany({
       include: { stages: { orderBy: { position: "asc" } } },
       orderBy: [{ isDefault: "desc" }, { name: "asc" }, { id: "asc" }],
-    });
+    }));
   }
   createPipeline(dto: CreatePipelineDto) {
     return this.write(async (tx) => {
@@ -344,6 +349,8 @@ export class PipelineService {
       stageId: query.stageId,
       ownerId: query.ownerId,
       status: query.status,
+      channel: query.channel,
+      priority: query.priority,
       ...(query.search && {
         title: { contains: query.search, mode: "insensitive" },
       }),
@@ -368,7 +375,7 @@ export class PipelineService {
       },
     };
   }
-  async board(pipelineId?: string) {
+  async board(pipelineId?: string, filter: { channel?: string; priority?: string } = {}) {
     return this.prisma.$transaction(
       async (tx) => {
         const pipeline = pipelineId
@@ -379,19 +386,19 @@ export class PipelineService {
         if (!pipeline)
           throw new NotFoundException("No hay un pipeline configurado.");
         const stages = await tx.stage.findMany({
-          where: { pipelineId: pipeline.id },
+          where: { pipelineId: pipeline.id, ...(filter.channel ? { channel: filter.channel as any } : {}), ...(filter.priority ? { priority: filter.priority as any } : {}) },
           orderBy: { position: "asc" },
         });
         // Cantidad y valor de cada columna y las métricas salen de todos los negocios, no de la página cargada.
         const groups = await tx.deal.groupBy({
           by: ["stageId", "status"],
-          where: { pipelineId: pipeline.id },
+          where: { pipelineId: pipeline.id, ...(filter.channel ? { channel: filter.channel as any } : {}), ...(filter.priority ? { priority: filter.priority as any } : {}) },
           _count: { _all: true },
           _sum: { value: true },
         });
         const column = async (key: string, rows: typeof groups) => ({
           ...sumGroups(rows),
-          deals: await this.columnDeals(tx, pipeline.id, key, 1),
+          deals: await this.columnDeals(tx, pipeline.id, key, 1, filter),
         });
         const columns = [];
         for (const stage of stages)
@@ -421,15 +428,15 @@ export class PipelineService {
     );
   }
   /** "Ver más": la página siguiente de una columna, con el mismo filtro y orden que el tablero. */
-  async boardColumn(pipelineId: string, column: string, page: number) {
+  async boardColumn(pipelineId: string, column: string, page: number, filter: { channel?: string; priority?: string } = {}) {
     return {
-      deals: await this.columnDeals(this.prisma, pipelineId, column, page),
+      deals: await this.columnDeals(this.prisma, pipelineId, column, page, filter),
       page,
     };
   }
-  private async columnDeals(tx: Tx, pipelineId: string, column: string, page: number) {
+  private async columnDeals(tx: Tx, pipelineId: string, column: string, page: number, filter: { channel?: string; priority?: string } = {}) {
     const deals = await tx.deal.findMany({
-      where: columnWhere(pipelineId, column),
+      where: columnWhere(pipelineId, column, filter),
       include: boardInclude,
       orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
       skip: (page - 1) * BOARD_PAGE,
@@ -461,7 +468,7 @@ export class PipelineService {
         budget: dto.budget ?? null,
         budgetNote: dto.budgetNote ?? null,
         expectedClose: dto.expectedClose ?? null,
-        hasInteraction: false,
+        hasInteraction: Boolean(dto.channel && dto.contactedAt && dto.description?.trim()),
         hasNextActivity: false,
         quote: null,
         itemsTotal: null,
@@ -476,6 +483,27 @@ export class PipelineService {
         data: { ...dto, ownerId },
         include: dealInclude,
       });
+      if (dto.channel && dto.contactedAt && dto.description?.trim()) {
+        const contactedDay = toDay(dto.contactedAt);
+        if (contactedDay > ecuadorToday())
+          throw new BadRequestException("La fecha del primer contacto no puede ser futura.");
+        const type: ActivityType = dto.channel === "WHATSAPP" ? "WHATSAPP"
+          : dto.channel === "PHONE" ? "CALL"
+          : dto.channel === "EMAIL" ? "EMAIL"
+          : dto.channel === "IN_PERSON" ? "MEETING" : "TASK";
+        await tx.activity.create({
+          data: {
+            type,
+            subject: `Primera interacción · ${dto.channel}`,
+            description: dto.description.trim(),
+            status: "COMPLETED",
+            completedAt: ecuadorDayStart(contactedDay),
+            dealId: deal.id,
+            assigneeId: ownerId,
+            createdById: actorId,
+          },
+        });
+      }
       await this.recordMove(tx, deal.id, null, stage.id, actorId);
       return deal;
     });
@@ -504,7 +532,9 @@ export class PipelineService {
             "Asocia el negocio a un contacto o una empresa.",
           );
       }
-      const { stageId = current.stageId, pipelineId = current.pipelineId, ...fields } = dto;
+    const { stageId = current.stageId, pipelineId = current.pipelineId, ...fields } = dto;
+    if (dto.contactedAt && toDay(dto.contactedAt) > ecuadorToday())
+      throw new BadRequestException("La fecha del primer contacto no puede ser futura.");
       await this.requireStage(tx, stageId, pipelineId);
       if (dto.ownerId !== undefined) await this.requireOwner(tx, dto.ownerId);
       const updated = await tx.deal.update({ where: { id }, data: fields, include: names });
@@ -554,7 +584,7 @@ export class PipelineService {
           entityType: "Deal",
           entityId: id,
           userId: actorId,
-          changes: { ...deal, value: value.toFixed(2) },
+          changes: { ...deal, value: value?.toFixed(2) ?? null },
         })),
       });
       return { deleted: deals.length };
@@ -613,10 +643,10 @@ export class PipelineService {
         data: normalizedItems.map((item, position) => ({ ...item, dealId: id, position })),
       });
       // Sin productos el monto vuelve a escribirse a mano y conserva el último valor.
-      if (items.length && !subtotal.equals(deal.value)) {
+      if (items.length && (deal.value == null || !subtotal.equals(deal.value))) {
         await tx.deal.update({ where: { id }, data: { value: subtotal } });
         await this.audit(tx, id, "UPDATED", actor.id, {
-          value: { from: new Prisma.Decimal(deal.value).toFixed(2), to: subtotal.toFixed(2) },
+          value: { from: deal.value == null ? null : new Prisma.Decimal(deal.value).toFixed(2), to: subtotal.toFixed(2) },
         });
       }
       // Una propuesta con otros importes deja de valer.
@@ -1388,10 +1418,13 @@ export class PipelineService {
   }
   private async write<T>(operation: (tx: Tx) => Promise<T>): Promise<T> {
     try {
-      return await this.prisma.$transaction(operation, {
+      const result = await this.prisma.$transaction(operation, {
         isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
         timeout: 15000, // ganar encadena ~10 consultas: con los 5 s por defecto caduca contra Neon
       });
+      this.cache.deletePrefix("analytics:");
+      this.cache.deletePrefix("catalog:");
+      return result;
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError) {
         if (error.code === "P2002" && String(error.meta?.target).includes("requestKey"))

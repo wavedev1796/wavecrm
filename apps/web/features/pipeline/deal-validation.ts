@@ -22,11 +22,20 @@ export const todayEcuador = () =>
 /** Monto hasta 999.999.999.999,99 (el máximo de Decimal(14,2)): punto de miles opcional y coma para los centavos. */
 export const isAmount = (value: string) => parseAmount(value) !== null;
 
-export function validateDeal(values: DealValues): DealFormState["fieldErrors"] {
+export function validateDeal(values: DealValues, requireChannel = true): DealFormState["fieldErrors"] {
   const errors: DealFormState["fieldErrors"] = {};
   if (values.title.length < 2 || values.title.length > 160)
     errors.title = PIPELINE.titleRequired;
-  if (!isAmount(values.value)) errors.value = PIPELINE.amountInvalid;
+  if (values.value && !isAmount(values.value)) errors.value = PIPELINE.amountInvalid;
+  if (requireChannel && !values.channel) errors.channel = "Elige el canal por el que llegó el negocio.";
+  if (values.contactedAt && !isDay(values.contactedAt))
+    errors.contactedAt = PIPELINE.dateInvalid;
+  if (values.contactedAt && values.contactedAt > todayEcuador())
+    errors.contactedAt = "La fecha del primer contacto no puede ser futura.";
+  if (values.channelDetail.length > 120)
+    errors.channelDetail = "El detalle admite hasta 120 caracteres.";
+  if (values.description.length > 2000)
+    errors.description = "El contexto admite hasta 2000 caracteres.";
   if (!values.pipelineId) errors.pipelineId = "Elige un pipeline.";
   if (!values.stageId) errors.stageId = "Elige una etapa.";
   if (!values.contactId && !values.companyId)

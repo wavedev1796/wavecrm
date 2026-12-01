@@ -10,8 +10,15 @@ export type UserRole = (typeof USER_ROLES)[number];
 export const DEAL_STATUSES = ['OPEN', 'WON', 'LOST', 'REJECTED'] as const;
 export type DealStatus = (typeof DEAL_STATUSES)[number];
 
-export const ACTIVITY_TYPES = ['CALL', 'EMAIL', 'MEETING', 'TASK'] as const;
+export const ACTIVITY_TYPES = ['CALL', 'EMAIL', 'MEETING', 'TASK', 'WHATSAPP'] as const;
 export type ActivityType = (typeof ACTIVITY_TYPES)[number];
+
+export const DEAL_CHANNELS = ['WHATSAPP', 'PHONE', 'EMAIL', 'WEB', 'SOCIAL', 'REFERRAL', 'IN_PERSON', 'OTHER'] as const;
+export type DealChannel = (typeof DEAL_CHANNELS)[number];
+export const DEAL_PRIORITIES = ['LOW', 'MEDIUM', 'HIGH'] as const;
+export type DealPriority = (typeof DEAL_PRIORITIES)[number];
+export const DEAL_TYPES = ['NEW_BUSINESS', 'EXISTING_CLIENT'] as const;
+export type DealType = (typeof DEAL_TYPES)[number];
 
 export const ACTIVITY_STATUSES = ['PENDING', 'COMPLETED', 'CANCELLED'] as const;
 export type ActivityStatus = (typeof ACTIVITY_STATUSES)[number];

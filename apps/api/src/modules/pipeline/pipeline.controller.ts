@@ -119,8 +119,12 @@ export class PipelineController {
     return this.service.deleteStage(id);
   }
   @Get("deals/board") board(@Query() query: BoardQueryDto): Promise<unknown> {
-    return query.column && query.pipelineId
-      ? this.service.boardColumn(query.pipelineId, query.column, query.page)
+    if (query.column && query.pipelineId)
+      return query.channel || query.priority
+        ? this.service.boardColumn(query.pipelineId, query.column, query.page, query)
+        : this.service.boardColumn(query.pipelineId, query.column, query.page);
+    return query.channel || query.priority
+      ? this.service.board(query.pipelineId, query)
       : this.service.board(query.pipelineId);
   }
   @Get("deals") listDeals(@Query() query: ListDealsDto): Promise<unknown> {

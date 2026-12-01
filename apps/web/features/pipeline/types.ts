@@ -1,4 +1,7 @@
 import type {
+  DealChannel,
+  DealPriority,
+  DealType,
   DealStatus,
   LossReason,
   QuoteStatus,
@@ -10,7 +13,13 @@ export type Option = { id: string; name: string };
 export type Deal = {
   id: string;
   title: string;
-  value: string | number;
+  value: string | number | null;
+  channel?: DealChannel | null;
+  contactedAt?: string | null;
+  channelDetail?: string | null;
+  description?: string | null;
+  priority?: DealPriority;
+  dealType?: DealType | null;
   currency: string;
   status: DealStatus;
   pipelineId: string;
@@ -69,7 +78,7 @@ export type RejectedDeal = Deal & {
 export type JourneyDeal = {
   id: string;
   title: string;
-  value: string;
+  value: string | null;
   currency: string;
   status: DealStatus;
   expectedClose: string | null;
@@ -96,7 +105,13 @@ export type DealValues = Record<
   | "contactId"
   | "companyId"
   | "ownerId"
-  | "expectedClose",
+  | "expectedClose"
+  | "channel"
+  | "contactedAt"
+  | "channelDetail"
+  | "description"
+  | "priority"
+  | "dealType",
   string
 >;
 export type DealFormState = {
@@ -114,6 +129,12 @@ export const emptyDeal: DealValues = {
   companyId: "",
   ownerId: "",
   expectedClose: "",
+  channel: "",
+  contactedAt: "",
+  channelDetail: "",
+  description: "",
+  priority: "MEDIUM",
+  dealType: "",
 };
 
 export type DealItem = {

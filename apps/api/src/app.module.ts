@@ -14,6 +14,7 @@ import { TimelineModule } from "./modules/timeline/timeline.module";
 import { NotesModule } from "./modules/notes/notes.module";
 import { BillingModule } from "./modules/billing/billing.module";
 import { SettingsModule } from "./modules/settings/settings.module";
+import { AnalyticsModule } from "./modules/analytics/analytics.module";
 
 @Module({
   imports: [
@@ -35,6 +36,7 @@ import { SettingsModule } from "./modules/settings/settings.module";
     NotesModule,
     BillingModule,
     SettingsModule,
+    AnalyticsModule,
   ],
 })
 export class AppModule {}

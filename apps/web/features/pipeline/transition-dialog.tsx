@@ -33,7 +33,7 @@ const ICONS: Record<string, FieldIconName> = {
 const transitionIcon = (name: string): FieldIconName =>
   ICONS[name] ??
   (/(Day|At|Close|Until)$/.test(name) ? "fecha" : name.endsWith("Type") ? "tipo" : name.endsWith("Subject") ? "asunto" : "texto");
-const INTERACTIONS = ["CALL", "EMAIL", "MEETING"] as const;
+const INTERACTIONS = ["CALL", "EMAIL", "MEETING", "WHATSAPP"] as const;
 /** Seguimiento de un perdido: por defecto, en tres meses. */
 const FOLLOW_UP_DAYS = 90;
 /** La observación se guarda como nota: el mismo límite que el formulario de notas. */
