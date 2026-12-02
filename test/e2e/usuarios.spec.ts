@@ -13,7 +13,7 @@ test.beforeAll(async ({ browser }, testInfo) => {
   const admin = await createUser({ role: 'ADMIN', name: 'Admin Prueba' });
   page = await browser.newPage({ baseURL });
   await login(page, admin.email);
-  await expect(page).toHaveURL(/\/pipeline$/);
+  await expect(page).toHaveURL(/\/dashboard$/);
 });
 
 test.afterAll(async () => {
@@ -109,7 +109,7 @@ test('Flujo reportado (CRM-6 + CRM-9): la cuenta desactivada recibe un mensaje c
   // 1. La vendedora entra, no puede ver Usuarios y sale.
   const sellerPage = await browser.newPage({ baseURL });
   await login(sellerPage, seller.email);
-  await expect(sellerPage).toHaveURL(/\/pipeline$/);
+  await expect(sellerPage).toHaveURL(/\/dashboard$/);
   await sellerPage.goto('/usuarios');
   await expect(sellerPage).toHaveURL(/\/pipeline$/);
   await logout(sellerPage);
@@ -139,7 +139,7 @@ test('CRM-9: reactivar devuelve el acceso', async ({ browser }) => {
 
   const sellerPage = await browser.newPage({ baseURL });
   await login(sellerPage, seller.email);
-  await expect(sellerPage).toHaveURL(/\/pipeline$/);
+  await expect(sellerPage).toHaveURL(/\/dashboard$/);
   await sellerPage.close();
 });
 

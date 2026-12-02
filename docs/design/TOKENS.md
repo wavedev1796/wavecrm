@@ -87,4 +87,15 @@ Input (`.input`) y select (componente `Select`, clase `.select-control`) compart
 - Seguimiento opcional del modal (`.transition-followup`): el mismo `fieldset` de los requisitos de etapa (borde `--wave-line`, radio `10px`), con `10px` entre campos.
 - Productos de una propuesta (`.deal-quote-lines`): `<details>` nativo bajo la fila, resumen azul `0.82rem / 600`; cada línea en tres columnas (cantidad × descripción, precio con IVA, subtotal) a `0.86rem`, con el detalle en `--wave-muted`.
 - Documento de cotización (`.quote-document`, CRM-30, `styles/15-cotizacion.css`): hoja blanca con borde `--wave-line`, radio `14px` y `32px` de relleno; cabecera con el logotipo en `<img>` de 106 × 50 px y filete inferior de 2 px `--wave-blue`; tabla con encabezado `--wave-blue-soft`/`--wave-blue-dark` `0.75rem / 700` e importes tabulares a la derecha; total en `--wave-blue-dark` `1rem / 800`. Al imprimir: A4, 14 mm de margen, 10 pt, sin bordes ni sombra. El enlace *Ver PDF* de cada propuesta (`.quote-history-pdf`) usa la piel del resumen de productos.
+- Documento de reporte (`.report-doc`, CRM-34, `styles/18-reportes.css`): misma hoja que la cotización, con el logotipo en `<img>` de 34 px de alto y filete inferior de 2 px `--wave-blue`; filtros sobre `--wave-page`, cabecera de tabla en `--wave-blue` y totales sobre `--wave-page`, sin bordes verticales. Al imprimir repite la cabecera y no parte filas. Las pestañas `.report-tab` usan la piel de `.deal-tab`.
 - Papelera: la tabla lleva una columna de casillas de 44 px (`accent-color: --wave-blue`) y una barra de selección de alto fijo (68 px) para que el aviso del resultado no mueva la tabla. El icono de la cabecera usa la piel de `.contact-list-mark` en `--wave-danger`.
+
+## Dashboard (CRM-33, 2026-12-02)
+
+Sin tokens nuevos; estilos en `styles/19-dashboard.css`.
+
+- Indicadores: `.kpi-card` del pipeline como enlace, cuatro por fila (dos por debajo de 1180 px). Detalle en `--wave-muted-strong`, no en verde, porque no siempre es positivo. Solo _Ganado_ usa `.kpi-card--accent`.
+- Periodos (`.dash-presets`): pista `--wave-page` con borde `--wave-line` y radio `12px`; opción activa en `--wave-blue` con texto blanco.
+- Barras (`.dash-track`): 10 px, radio 999 px, pista `--wave-line`. Relleno `--wave-blue`; `--wave-warning` en pérdidas y `--wave-success` en meta cumplida. Son decorativas: el valor va en texto, con cifras tabulares.
+- Pendientes: icono de 36 px en `--wave-blue-soft`; _Vencida_ en `Badge` `danger` y _Hoy_ en `blue`.
+- Error de un bloque (`.dash-error`): piel de `.alert--error` con botón _Reintentar_.

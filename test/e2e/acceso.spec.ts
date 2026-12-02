@@ -28,7 +28,7 @@ test('CRM-8 y CRM-10: login sin distinguir mayúsculas, cookies httpOnly, redire
 }) => {
   const person = await createUser({ name: 'Ana Prueba' });
   await login(page, person.email.toUpperCase());
-  await expect(page).toHaveURL(/\/pipeline$/);
+  await expect(page).toHaveURL(/\/dashboard$/);
 
   const cookies = (await context.cookies()).filter((cookie) => cookie.name.startsWith('wave_'));
   expect(cookies.map((cookie) => cookie.name).sort()).toEqual(['wave_access', 'wave_refresh']);
@@ -36,9 +36,24 @@ test('CRM-8 y CRM-10: login sin distinguir mayúsculas, cookies httpOnly, redire
   expect(await page.evaluate(() => document.cookie)).not.toContain('wave_');
 
   await page.goto('/login');
-  await expect(page).toHaveURL(/\/pipeline$/);
+  await expect(page).toHaveURL(/\/dashboard$/);
   await logout(page);
   await page.goto('/pipeline');
+  await expect(page).toHaveURL(/\/login$/);
+});
+
+test('cerrar sesión sigue accesible cuando la sidebar supera la altura de pantalla', async ({ page }) => {
+  const admin = await createUser({ role: 'ADMIN' });
+  await page.setViewportSize({ width: 1440, height: 600 });
+  await login(page, admin.email);
+  await expect(page).toHaveURL(/\/dashboard$/);
+
+  const sidebar = page.getByRole('complementary', { name: 'Navegación principal' });
+  expect(await sidebar.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+  const logoutButton = page.getByRole('button', { name: 'Cerrar sesión' });
+  await logoutButton.scrollIntoViewIfNeeded();
+  expect(await sidebar.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  await logoutButton.click();
   await expect(page).toHaveURL(/\/login$/);
 });
 
@@ -113,6 +128,6 @@ test('CRM-8: el enlace de recuperación crea la contraseña nueva y la anterior 
   await login(otro, person.email);
   await expect(otro.getByText('Correo o contraseña incorrectos.')).toBeVisible();
   await login(otro, person.email, nuevaPassword);
-  await expect(otro).toHaveURL(/\/pipeline$/);
+  await expect(otro).toHaveURL(/\/dashboard$/);
   await otro.close();
 });

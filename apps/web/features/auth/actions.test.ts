@@ -90,11 +90,11 @@ test('una respuesta sin tokens se reporta como inesperada', async () => {
   );
 });
 
-test('con credenciales correctas guarda la sesión y entra al pipeline', async () => {
+test('con credenciales correctas guarda la sesión y entra al dashboard', async () => {
   const tokens = { accessToken: token(900), refreshToken: token(28_800) };
   fetchMock.mockResolvedValue(Response.json(tokens));
   await expect(login(initial, form({ email: 'ana@empresa.ec', password: 'Wave2026!' }))).rejects.toThrow(
-    'NEXT_REDIRECT /pipeline',
+    'NEXT_REDIRECT /dashboard',
   );
   expect(Object.fromEntries(state.cookies)).toEqual({
     wave_access: tokens.accessToken,

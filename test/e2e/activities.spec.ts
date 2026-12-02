@@ -24,7 +24,7 @@ test("ticket-24: crea, filtra, consulta en calendario y completa una actividad r
   page,
 }) => {
   await login(page, seller.email);
-  await expect(page).toHaveURL(/\/pipeline$/);
+  await expect(page).toHaveURL(/\/dashboard$/);
   await page.goto("/actividades");
   await expect(
     page.getByRole("heading", { name: "Agenda del equipo" }),

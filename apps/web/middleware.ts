@@ -21,7 +21,7 @@ export async function middleware(request: NextRequest) {
   if (session.accessToken) {
     if (await accessTokenIsActive(session.accessToken)) {
       return pathname === "/login"
-        ? redirectTo("/pipeline", request)
+        ? redirectTo("/dashboard", request)
         : NextResponse.next();
     }
     return endSession(request);
@@ -37,7 +37,7 @@ export async function middleware(request: NextRequest) {
   requestHeaders.set("cookie", request.cookies.toString());
   const response =
     pathname === "/login"
-      ? redirectTo("/pipeline", request)
+      ? redirectTo("/dashboard", request)
       : NextResponse.next({ request: { headers: requestHeaders } });
   await writeSession(response.cookies, tokens.accessToken, tokens.refreshToken);
   return response;

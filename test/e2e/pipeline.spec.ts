@@ -74,7 +74,7 @@ test("crea, mueve, edita y elimina un negocio real con controles Wave en escrito
 }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await login(page, seller.email);
-  await expect(page).toHaveURL(/\/pipeline$/);
+  await expect(page).toHaveURL(/\/dashboard$/);
   await page.goto("/pipeline?pipelineId=" + pipelineId);
   await page
     .getByRole("button", { name: "Nuevo negocio", exact: true })
@@ -190,7 +190,7 @@ test("configura una etapa desde el tablero con los mismos selectores", async ({
   page,
 }) => {
   await login(page, seller.email);
-  await expect(page).toHaveURL(/\/pipeline$/);
+  await expect(page).toHaveURL(/\/dashboard$/);
   await page.goto("/pipeline?pipelineId=" + pipelineId);
   await page.getByRole("button", { name: "Configurar pipeline" }).click();
   const modal = page.getByRole("dialog", { name: "Configurar pipeline" });
@@ -213,7 +213,7 @@ test("la ficha arma productos, registra y acepta la propuesta, gana, y solo un A
   await prisma.dealStageHistory.create({ data: { dealId: deal.id, toStageId: proposalId, changedById: seller.id } });
   await page.setViewportSize({ width: 1440, height: 1000 });
   await login(page, seller.email);
-  await expect(page).toHaveURL(/\/pipeline$/);
+  await expect(page).toHaveURL(/\/dashboard$/);
   await page.goto("/pipeline/" + deal.id);
   await expect(page.getByRole("heading", { name: "Ficha Kanban" })).toBeVisible();
   await page.getByRole("button", { name: "Agregar producto" }).click();
@@ -274,7 +274,7 @@ test("la ficha arma productos, registra y acepta la propuesta, gana, y solo un A
 
   const adminPage = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
   await login(adminPage, admin.email);
-  await expect(adminPage).toHaveURL(/\/pipeline$/);
+  await expect(adminPage).toHaveURL(/\/dashboard$/);
   await adminPage.goto("/pipeline/" + deal.id);
   await adminPage.getByRole("button", { name: "Reversar", exact: true }).click();
   const reopen = adminPage.getByRole("dialog", { name: "Reversar negocio" });
@@ -336,7 +336,7 @@ test("el tablero pide los requisitos en el modal, pagina las columnas y pierde e
   });
   await page.setViewportSize({ width: 1440, height: 1000 });
   await login(page, seller.email);
-  await expect(page).toHaveURL(/\/pipeline$/);
+  await expect(page).toHaveURL(/\/dashboard$/);
   await page.goto("/pipeline?pipelineId=" + pipeline.id);
   const column = page.getByRole("region", { name: "Etapa Contactado" });
   await expect(column.getByRole("article")).toHaveCount(10);
@@ -417,7 +417,7 @@ test("recorrido del tester con un negocio nuevo: Contactado → Negociación →
   const column = (name: string) => page.getByRole("region", { name: "Etapa " + name });
   await page.setViewportSize({ width: 1440, height: 1000 });
   await login(page, seller.email);
-  await expect(page).toHaveURL(/\/pipeline$/);
+  await expect(page).toHaveURL(/\/dashboard$/);
   await timed("tablero", async () => {
     await page.goto("/pipeline?pipelineId=" + pipeline.id);
     await expect(column("Contactado")).toBeVisible();
@@ -525,7 +525,7 @@ test("perdido con seguimiento → rechazado → la papelera elimina dos a la vez
   }
   await page.setViewportSize({ width: 1440, height: 1000 });
   await login(page, seller.email);
-  await expect(page).toHaveURL(/\/pipeline$/);
+  await expect(page).toHaveURL(/\/dashboard$/);
   await page.goto("/pipeline?pipelineId=" + pipelineId);
   const gate = page.getByRole("dialog", { name: "Cambiar de etapa" });
   const lostColumn = page.getByRole("region", { name: "Columna Perdido" });

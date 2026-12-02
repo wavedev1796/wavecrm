@@ -8,6 +8,6 @@ vi.mock('next/navigation', () => ({
   }),
 }));
 
-test('la raíz lleva al pipeline', () => {
-  expect(() => Home()).toThrow('NEXT_REDIRECT /pipeline');
+test('la raíz lleva al dashboard', () => {
+  expect(() => Home()).toThrow('NEXT_REDIRECT /dashboard');
 });

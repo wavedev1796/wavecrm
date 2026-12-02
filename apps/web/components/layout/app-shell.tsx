@@ -139,14 +139,14 @@ export function AppShell({
         <div className="goal-card">
           <span>{NAVEGACION.shell.metaDelMes}</span>
           {salesSummary?.goal == null ? (
-            <strong className="goal-card-empty">Sin meta configurada</strong>
+            <strong className="goal-card-empty">{NAVEGACION.shell.sinMeta}</strong>
           ) : (
             <>
               <strong>
                 {formatMoney(salesSummary.won)}{" "}
                 <small>/ {formatMoney(salesSummary.goal)}</small>
               </strong>
-              <div className="goal-track">
+              <div className="goal-track" aria-hidden>
                 <span
                   style={{
                     width: `${Math.min(salesSummary.progress ?? 0, 100)}%`,
@@ -155,13 +155,13 @@ export function AppShell({
               </div>
               <small>
                 {salesSummary.progress == null
-                  ? "Sin meta configurada"
-                  : `${salesSummary.progress}% de avance`}
+                  ? NAVEGACION.shell.sinMeta
+                  : NAVEGACION.shell.avance(salesSummary.progress)}
               </small>
             </>
           )}
           {salesSummary?.forecast != null && (
-            <small>Pronóstico: {formatMoney(salesSummary.forecast)}</small>
+            <small>{NAVEGACION.shell.pronostico(formatMoney(salesSummary.forecast))}</small>
           )}
         </div>
 

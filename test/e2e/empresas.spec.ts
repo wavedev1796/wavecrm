@@ -16,7 +16,7 @@ test('CRM-15: añadir una empresa la muestra en el listado', async ({ page }) =>
   const seller = await createUser({ name: 'Vendedora Empresas' });
   const name = `Empresa E2E ${Date.now().toString(36)}`;
   await login(page, seller.email);
-  await expect(page).toHaveURL(/\/pipeline$/);
+  await expect(page).toHaveURL(/\/dashboard$/);
 
   await page.goto('/empresas');
   await page.getByRole('button', { name: 'Añadir empresa' }).click();
@@ -37,7 +37,7 @@ test('CRM-15: añadir una empresa la muestra en el listado', async ({ page }) =>
 test('CRM-15/16: importar empresas muestra los errores y luego importa el archivo corregido', async ({ page }) => {
   const seller = await createUser({ name: 'Vendedora Importa Empresas' });
   await login(page, seller.email);
-  await expect(page).toHaveURL(/\/pipeline$/);
+  await expect(page).toHaveURL(/\/dashboard$/);
 
   await page.goto('/empresas');
   await page.getByRole('link', { name: 'Importar', exact: true }).click();

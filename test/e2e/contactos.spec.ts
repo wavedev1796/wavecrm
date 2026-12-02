@@ -16,7 +16,7 @@ const csv = (rows: string[]) => ({
 test('CRM-16: la importación muestra los errores por fila y luego importa el archivo corregido', async ({ page }) => {
   const seller = await createUser({ name: 'Vendedora Importa' });
   await login(page, seller.email);
-  await expect(page).toHaveURL(/\/pipeline$/);
+  await expect(page).toHaveURL(/\/dashboard$/);
 
   await page.goto('/contactos');
   await page.getByRole('link', { name: 'Importar', exact: true }).click();
@@ -51,7 +51,7 @@ test('Ajustes: el buscador filtra mientras se escribe', async ({ page }) => {
     ],
   });
   await login(page, seller.email);
-  await expect(page).toHaveURL(/\/pipeline$/);
+  await expect(page).toHaveURL(/\/dashboard$/);
 
   await page.goto('/contactos');
   await page.getByLabel('Buscar contacto').pressSequentially(`Buscada${stamp}`);
@@ -64,7 +64,7 @@ test('Ajustes: crea un contacto con pasaporte y teléfono de Colombia', async ({
   const seller = await createUser({ name: 'Vendedora Extranjeros' });
   const passport = pasaporteDePrueba();
   await login(page, seller.email);
-  await expect(page).toHaveURL(/\/pipeline$/);
+  await expect(page).toHaveURL(/\/dashboard$/);
 
   await page.goto('/contactos');
   await page.getByRole('button', { name: 'Nuevo contacto' }).click();
@@ -93,7 +93,7 @@ test('el formulario movil muestra cantones y mantiene las acciones visibles', as
   const seller = await createUser({ name: 'Vendedora Movil' });
   await page.setViewportSize({ width: 375, height: 667 });
   await login(page, seller.email);
-  await expect(page).toHaveURL(/\/pipeline$/);
+  await expect(page).toHaveURL(/\/dashboard$/);
 
   await page.goto('/contactos');
   await page.getByRole('button', { name: 'Nuevo contacto' }).click();

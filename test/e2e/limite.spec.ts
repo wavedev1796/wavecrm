@@ -14,5 +14,5 @@ test('CRM-6: 5 intentos por minuto por cuenta, sin bloquear a las demás', async
   await expect(page.getByText('Demasiados intentos. Espera un minuto e inténtalo de nuevo.')).toBeVisible();
 
   await login(page, other.email);
-  await expect(page).toHaveURL(/\/pipeline$/);
+  await expect(page).toHaveURL(/\/dashboard$/);
 });

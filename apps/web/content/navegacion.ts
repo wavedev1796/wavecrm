@@ -22,7 +22,7 @@ export const NAVEGACION = {
   },
   cabeceras: {
     "/pipeline": PIPELINE,
-    "/dashboard": { title: "Dashboard comercial", subtitle: "Resultados del mes y pronóstico ponderado" },
+    "/dashboard": { title: "Dashboard comercial", subtitle: "Indicadores del periodo y tus pendientes" },
     // Demo: dato inventado, reemplazar por datos reales.
     "/contactos": { title: "Contactos", subtitle: "248 contactos · 62 empresas" },
     "/contactos/importar": {
@@ -73,6 +73,9 @@ export const NAVEGACION = {
     pendientes: "Actividades pendientes",
     usuario: "Usuario",
     metaDelMes: "Meta del mes",
+    sinMeta: "Sin meta configurada",
+    avance: (porcentaje: number) => `${porcentaje}% de avance`,
+    pronostico: (monto: string) => `Pronóstico de todo el pipeline: ${monto}`,
   },
   secciones: {
     actividades: {

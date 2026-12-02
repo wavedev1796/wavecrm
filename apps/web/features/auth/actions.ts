@@ -60,7 +60,7 @@ export async function login(_previous: LoginState, formData: FormData): Promise<
   }
 
   await writeSession(await cookies(), data.accessToken, data.refreshToken);
-  redirect('/pipeline');
+  redirect('/dashboard');
 }
 
 export async function logout() {

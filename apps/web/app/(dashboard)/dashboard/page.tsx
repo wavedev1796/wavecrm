@@ -1,151 +1,117 @@
+import { Filter } from "lucide-react";
 import Link from "next/link";
+import { unstable_rethrow } from "next/navigation";
+import { Suspense } from "react";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
+import { DASHBOARD as t } from "@/content/dashboard";
+import { DashboardPanels } from "@/features/dashboard/dashboard-panels";
+import { dashboardParams, PERIODOS } from "@/features/dashboard/dashboard-query";
+import { PanelsSkeleton } from "@/features/dashboard/dashboard-skeleton";
+import { RetryAlert } from "@/features/dashboard/retry-alert";
 import { authenticatedApi } from "@/lib/authenticated-api";
-import { formatMoney } from "@/lib/format";
+import { formatDay } from "@/lib/format";
 import { currentUser } from "@/lib/server-data";
 
-export default async function DashboardPage() {
-  const [meResponse, goalsResponse, forecastResponse] = await Promise.all([
-    currentUser(),
-    authenticatedApi("/analytics/goals"),
-    authenticatedApi("/analytics/forecast"),
-  ]);
-  const me = meResponse as { role: string } | null;
-  const admin = me?.role === "ADMIN";
-  const goals = goalsResponse.ok
-    ? ((await goalsResponse.json()) as {
-        year: number;
-        month: number;
-        rows: {
-          userId: string;
-          user: string;
-          goalAmount: string | null;
-          wonSubtotal: string;
-          progressPercent: number | null;
-        }[];
-        totalGoal: string;
-        totalWonSubtotal: string;
-      })
-    : null;
-  const forecast = forecastResponse.ok
-    ? ((await forecastResponse.json()) as {
-        openSubtotal: string;
-        weightedForecast: string;
-        wonMonthSubtotal: string;
-        byStage: {
-          stageId: string;
-          stage: string;
-          probability: number;
-          openSubtotal: string;
-          weightedForecast: string;
-        }[];
-      })
-    : null;
-  const label = goals
-    ? new Intl.DateTimeFormat("es-EC", {
-        month: "long",
-        year: "numeric",
-        timeZone: "UTC",
-      }).format(new Date(Date.UTC(goals.year, goals.month - 1, 1)))
-    : "Este mes";
+type Params = Promise<Record<string, string | string[] | undefined>>;
+type Person = { id: string; name: string };
+
+/** Vendedores del filtro (solo ADMIN); `null` si no se pudieron cargar. */
+async function sellers(): Promise<Person[] | null> {
+  try {
+    const response = await authenticatedApi("/users?status=active&role=VENDEDOR&limit=100&page=1");
+    return response.ok ? ((await response.json()) as { data: Person[] }).data : null;
+  } catch (error) {
+    unstable_rethrow(error);
+    return null;
+  }
+}
+
+/** CRM-33: vista de inicio. Los filtros viven en la URL y todos los bloques del periodo usan los mismos. */
+export default async function DashboardPage({ searchParams }: { searchParams: Params }) {
+  const { periodo, from, to, ...raw } = dashboardParams(await searchParams);
+  const me = (await currentUser()) as { id: string; role: string } | null;
+  if (!me) return <RetryAlert title={t.kpi.error} />;
+  const admin = me.role === "ADMIN";
+  // El filtro de vendedor es de ADMIN: en la URL de un vendedor se ignora y el API ya limita su alcance.
+  const ownerId = admin ? raw.ownerId : "";
+  const people = admin ? await sellers() : [];
+  const custom = periodo === "personalizado";
+
   return (
     <div className="dashboard-page">
-      <p className="dashboard-period">{label}</p>
-      <section className="analytics-metrics">
-        <Card className="analytics-metric">
-          <span>{admin ? "Ganado del equipo" : "Ganado este mes"}</span>
-          <strong>{formatMoney(goals?.totalWonSubtotal ?? 0)}</strong>
-          <small>
-            Subtotal sin IVA ·{" "}
-            {admin
-              ? `${goals?.rows.length ?? 0} vendedores incluidos`
-              : "solo tus negocios"}
-          </small>
-        </Card>
-        <Card className="analytics-metric">
-          <span>{admin ? "Meta del equipo" : "Mi meta del mes"}</span>
-          <strong>
-            {Number(goals?.totalGoal ?? 0) > 0
-              ? formatMoney(goals!.totalGoal)
-              : "Sin meta configurada"}
-          </strong>
-          <small>
-            {Number(goals?.totalGoal ?? 0) > 0
-              ? `Avance ${((Number(goals!.totalWonSubtotal) / Number(goals!.totalGoal)) * 100).toFixed(1)}%`
-              : admin
-                ? "Configura las metas mensuales"
-                : "Solicita a ADMIN que configure tu meta"}
-          </small>
-        </Card>
-        <Card className="analytics-metric">
-          <span>Pipeline abierto</span>
-          <strong>{formatMoney(forecast?.openSubtotal ?? 0)}</strong>
-          <small>Subtotal bruto, sin IVA</small>
-        </Card>
-        <Card className="analytics-metric">
-          <span>Pronóstico ponderado</span>
-          <strong>{formatMoney(forecast?.weightedForecast ?? 0)}</strong>
-          <small>
-            Ganado este mes, separado:{" "}
-            {formatMoney(forecast?.wonMonthSubtotal ?? 0)}
-          </small>
-        </Card>
-      </section>
-      <Card>
-        <div className="dashboard-section-heading">
-          <div>
-            <h2>Pronóstico por etapa</h2>
-            <p>Subtotal abierto × probabilidad configurada en cada etapa.</p>
-          </div>
-          <Link className="button button--secondary" href="/reportes?vista=resumen">
-            Ver reportes
-          </Link>
+      <Card className="dash-toolbar">
+        <div>
+          <nav className="dash-presets" aria-label={t.filtros.periodo}>
+            {PERIODOS.map((option) => {
+              const query = new URLSearchParams({ periodo: option });
+              if (option === "personalizado") {
+                query.set("from", from);
+                query.set("to", to);
+              }
+              if (ownerId) query.set("ownerId", ownerId);
+              return (
+                <Link
+                  key={option}
+                  href={`/dashboard?${query}`}
+                  className={option === periodo ? "is-active" : undefined}
+                  aria-current={option === periodo ? "true" : undefined}
+                >
+                  {t.filtros[option]}
+                </Link>
+              );
+            })}
+          </nav>
+          <p className="dash-range">
+            {formatDay(from)} – {formatDay(to)}
+          </p>
         </div>
-        <div className="forecast-stage-list">
-          {forecast?.byStage.map((row) => (
-            <div key={row.stageId}>
-              <span>
-                {row.stage} <small>{row.probability}%</small>
-              </span>
-              <strong>{formatMoney(row.weightedForecast)}</strong>
-              <small>bruto {formatMoney(row.openSubtotal)}</small>
-            </div>
-          ))}
-          {!forecast?.byStage.length && (
-            <p>No hay negocios abiertos para pronosticar.</p>
-          )}
-        </div>
+        {(custom || people?.length) && (
+          <form method="get" action="/dashboard" className="dash-form" key={`${periodo}${from}${to}${ownerId}`}>
+            <input type="hidden" name="periodo" value={periodo} />
+            {custom && (
+              <>
+                <label>
+                  <span>{t.filtros.desde}</span>
+                  <Input type="date" name="from" defaultValue={from} required />
+                </label>
+                <label>
+                  <span>{t.filtros.hasta}</span>
+                  <Input type="date" name="to" defaultValue={to} required />
+                </label>
+              </>
+            )}
+            {people?.length ? (
+              <label>
+                <span>{t.filtros.vendedor}</span>
+                <Select name="ownerId" defaultValue={ownerId}>
+                  <option value="">{t.filtros.todos}</option>
+                  {people.map((person) => (
+                    <option key={person.id} value={person.id}>
+                      {person.name}
+                    </option>
+                  ))}
+                </Select>
+              </label>
+            ) : null}
+            <Button type="submit" variant="secondary">
+              <Filter aria-hidden />
+              {t.filtros.aplicar}
+            </Button>
+          </form>
+        )}
       </Card>
-      <Card>
-        <div className="dashboard-section-heading">
-          <div>
-            <h2>Avance por vendedor</h2>
-            <p>
-              Se actualiza con negocios actualmente WON y fecha de cierre de
-              Ecuador.
-            </p>
-          </div>
-          <Link className="button button--secondary" href="/reportes?vista=vendedores">
-            Ver análisis
-          </Link>
-        </div>
-        <div className="goal-progress-list">
-          {goals?.rows.map((row) => (
-            <div key={row.userId}>
-              <span>{row.user}</span>
-              <strong>
-                {formatMoney(row.wonSubtotal)} /{" "}
-                {row.goalAmount && Number(row.goalAmount) > 0
-                  ? formatMoney(row.goalAmount)
-                  : "Sin meta configurada"}
-              </strong>
-              <small>
-                {row.progressPercent == null ? "—" : `${row.progressPercent}%`}
-              </small>
-            </div>
-          ))}
-        </div>
-      </Card>
+      {!people && <RetryAlert title={t.error.vendedores} />}
+      {from > to ? (
+        <Alert tone="error">{t.filtros.rangoInvalido}</Alert>
+      ) : (
+        <Suspense key={`${from}${to}${ownerId}`} fallback={<PanelsSkeleton />}>
+          <DashboardPanels from={from} to={to} ownerId={ownerId} userId={me.id} admin={admin} />
+        </Suspense>
+      )}
     </div>
   );
 }

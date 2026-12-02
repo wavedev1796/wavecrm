@@ -44,11 +44,11 @@ test('sin sesión, las rutas públicas pasan y las privadas van a /login', async
   expect(fetchMock).not.toHaveBeenCalled();
 });
 
-test('con un access token vigente la ruta pasa y /login lleva al pipeline', async () => {
+test('con un access token vigente la ruta pasa y /login lleva al dashboard', async () => {
   api({ me: 200 });
   const session = { wave_access: token(900), wave_refresh: token(28_800) };
   expect(passes(await visit('/pipeline', session))).toBe(true);
-  expect(location(await visit('/login', session))).toBe('http://localhost:3000/pipeline');
+  expect(location(await visit('/login', session))).toBe('http://localhost:3000/dashboard');
 });
 
 test('un access token rechazado por el API (cuenta desactivada) cierra la sesión con aviso', async () => {
@@ -67,7 +67,9 @@ test('sin access token renueva con el refresh y escribe las cookies nuevas', asy
   expect(response.cookies.get('wave_refresh')?.value).toBe(renewed.refreshToken);
 
   api({ refresh: { accessToken: token(900), refreshToken: token(28_800) } });
-  expect(location(await visit('/login', { wave_refresh: token(28_800) }))).toBe('http://localhost:3000/pipeline');
+  expect(location(await visit('/login', { wave_refresh: token(28_800) }))).toBe(
+    'http://localhost:3000/dashboard',
+  );
 });
 
 test('renovaciones simultáneas con el mismo refresh comparten una sola llamada durante 10 s', async () => {
