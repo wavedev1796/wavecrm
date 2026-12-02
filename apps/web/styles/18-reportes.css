@@ -46,7 +46,7 @@
 .report-doc tr{break-inside:avoid}
 
 @media print{
-  @page{size:A4 portrait;margin:14mm 12mm}
+  /* El @page (A4 vertical, 14 mm) es global y ya lo fija 15-cotizacion.css. */
   .report-doc{min-height:0;padding:0;background:none;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .report-doc__print{display:none!important}
   .report-doc__sheet{max-width:none;padding:0;border:0;border-radius:0;box-shadow:none}

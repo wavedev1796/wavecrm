@@ -5,6 +5,9 @@ import type { ReportTable } from "./analytics.service";
 const FORMULA = /^[=+\-@\t\r]/;
 const BOM = String.fromCharCode(0xfeff); // para que Excel abra las tildes en UTF-8
 
+// Con «,» Excel en español abre todo en una columna; misma convención que la plantilla de importación.
+const SEPARATOR = ";";
+
 export function csvCell(value: string | number | null) {
   const text = value == null ? "" : String(value);
   const safe = typeof value === "string" && FORMULA.test(text) ? `'${text}` : text;
@@ -22,5 +25,5 @@ export function reportCsv(report: ReportTable) {
     ...report.rows,
     ...report.totals,
   ];
-  return BOM + lines.map((line) => line.map(csvCell).join(",")).join("\r\n") + "\r\n";
+  return BOM + lines.map((line) => line.map(csvCell).join(SEPARATOR)).join("\r\n") + "\r\n";
 }

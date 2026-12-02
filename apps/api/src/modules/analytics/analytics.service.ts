@@ -142,10 +142,10 @@ export class AnalyticsService {
     };
   }
 
-  private async deals(query: AnalyticsQueryDto, user: JwtPayload) {
+  private async deals(query: AnalyticsQueryDto, user: JwtPayload, extra: Prisma.DealWhereInput = {}) {
     const scope = this.scope(query, user);
     return this.prisma.deal.findMany({
-      where: scope,
+      where: { ...scope, ...extra },
       include: {
         stage: {
           select: { id: true, name: true, position: true, probability: true },
@@ -310,8 +310,8 @@ export class AnalyticsService {
   byOwner(query: AnalyticsQueryDto, user: JwtPayload) {
     return this.cached("by-owner", query, user, () => this.byOwnerData(query, user));
   }
-  private async byOwnerData(query: AnalyticsQueryDto, user: JwtPayload) {
-    const data = this.ranged(await this.deals(query, user), query);
+  private async byOwnerData(query: AnalyticsQueryDto, user: JwtPayload, extra?: Prisma.DealWhereInput) {
+    const data = this.ranged(await this.deals(query, user, extra), query);
     const owners =
       user.role === "ADMIN"
         ? await this.prisma.user.findMany({
@@ -363,17 +363,13 @@ export class AnalyticsService {
     query: ReportQueryDto,
     user: JwtPayload,
   ): Promise<ReportTable> {
-    if (!(type in REPORTS))
+    if (!Object.hasOwn(REPORTS, type))
       throw new NotFoundException("El reporte no existe.");
     const kind = type as ReportType;
     const table =
       kind === "vendedores"
         ? await this.sellerTable(query, user)
         : await this.dealTable(kind, query, user);
-    if (table.rows.length > MAX_REPORT_ROWS)
-      throw new BadRequestException(
-        `El reporte tiene ${table.rows.length} filas y el máximo es ${MAX_REPORT_ROWS}. Acota el periodo o los filtros.`,
-      );
     const ownerId = user.role === "VENDEDOR" ? user.sub : query.ownerId;
     const owner = ownerId
       ? await this.prisma.user.findUnique({
@@ -399,13 +395,38 @@ export class AnalyticsService {
     };
   }
 
+  /** El mismo corte que `ranged()`, pero en la base: el reporte no carga negocios fuera de su periodo. */
+  private reportWhere(query: ReportQueryDto, statuses: DealStatus[]): Prisma.DealWhereInput {
+    const { start, end } = interval(query.from, query.to);
+    const between = { gte: start, lt: end };
+    return {
+      OR: statuses.map((status) =>
+        status === "OPEN"
+          ? { status, createdAt: between }
+          : { status, OR: [{ closedAt: between }, { closedAt: null, updatedAt: between }] },
+      ),
+    };
+  }
+
   private async dealTable(
     kind: "negocios" | "cierres",
     query: ReportQueryDto,
     user: JwtPayload,
   ) {
+    const statuses: DealStatus[] =
+      kind === "negocios" ? ["OPEN", "WON", "LOST", "REJECTED"] : ["WON", "LOST"];
+    const where = this.reportWhere(
+      query,
+      statuses.filter((status) => !query.status || status === query.status),
+    );
+    // Se cuenta antes de cargar: un reporte que supera el límite no llega a memoria.
+    const count = await this.prisma.deal.count({ where: { ...this.scope(query, user), ...where } });
+    if (count > MAX_REPORT_ROWS)
+      throw new BadRequestException(
+        `El reporte tiene ${count} filas y el máximo es ${MAX_REPORT_ROWS}. Acota el periodo o los filtros.`,
+      );
     const { opened, won, lost, rejected } = this.ranged(
-      await this.deals(query, user),
+      await this.deals(query, user, where),
       query,
     );
     const pool =
@@ -467,7 +488,8 @@ export class AnalyticsService {
       const sum = this.sums(rows);
       return [name, null, null, null, null, null, money(sum.subtotal), money(sum.total)];
     };
-    const rate = percent(wins.length, deals.length);
+    // Con un solo estado la tasa sería siempre 0 o 100 %: se omite.
+    const rate = query.status ? null : percent(wins.length, deals.length);
     return {
       columns: [
         { label: "Negocio" },
@@ -496,7 +518,7 @@ export class AnalyticsService {
         total(`Ganados · ${wins.length}`, wins),
         total(`Perdidos · ${losses.length}`, losses),
         total(
-          `Total · ${plural(deals.length, "cierre", "cierres")} · tasa de cierre ${rate == null ? "—" : `${rate} %`}`,
+          `Total · ${plural(deals.length, "cierre", "cierres")}${rate == null ? "" : ` · tasa de cierre ${rate} %`}`,
           deals,
         ),
       ],
@@ -504,7 +526,8 @@ export class AnalyticsService {
   }
 
   private async sellerTable(query: ReportQueryDto, user: JwtPayload) {
-    const rows = (await this.byOwnerData(query, user)).filter(
+    const where = this.reportWhere(query, ["OPEN", "WON", "LOST"]);
+    const rows = (await this.byOwnerData(query, user, where)).filter(
       (r) => user.role === "VENDEDOR" || !query.ownerId || r.ownerId === query.ownerId,
     );
     const sum = (pick: (r: (typeof rows)[number]) => Prisma.Decimal.Value | null) =>

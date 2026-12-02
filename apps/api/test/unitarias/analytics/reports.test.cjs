@@ -35,7 +35,7 @@ const deal = (id, status, value, extra = {}) => ({
   ...extra,
 });
 const prisma = (deals, users = [{ id: "v1", name: "Ana" }]) => ({
-  deal: { findMany: async () => deals },
+  deal: { findMany: async () => deals, count: async () => deals.length },
   user: {
     findMany: async ({ where }) => users.filter((u) => !where.id || u.id === where.id),
     findUnique: async ({ where }) => users.find((u) => u.id === where.id) ?? null,
@@ -58,7 +58,7 @@ test("CSV neutraliza fórmulas, lleva BOM y metadatos, y no altera números", ()
     totals: [],
   });
   assert.equal(csv.charCodeAt(0), 0xfeff);
-  assert.match(csv, /"Generado","01\/12\/2026, 20:40 \(America\/Guayaquil\)"/);
+  assert.match(csv, /"Generado";"01\/12\/2026, 20:40 \(America\/Guayaquil\)"/);
   assert.match(csv, /"'=SUM\(A1:A2\)"/);
 });
 
@@ -121,12 +121,58 @@ test("rendimiento por vendedor: un VENDEDOR solo ve su fila y no puede pedir otr
   );
 });
 
-test("reporte desconocido es 404 y uno que supera el límite de filas es 400", async () => {
-  const many = Array.from({ length: MAX_REPORT_ROWS + 1 }, (_, i) => deal(String(i), "OPEN", "1"));
-  const service = new AnalyticsService(prisma(many));
-  await assert.rejects(service.report("otro", period, actor()), (e) => e instanceof NotFoundException);
+test("un tipo desconocido es 404, también los nombres heredados de Object", async () => {
+  const service = new AnalyticsService(prisma([]));
+  for (const type of ["otro", "toString", "constructor", "__proto__"])
+    await assert.rejects(service.report(type, period, actor()), (e) => e instanceof NotFoundException, type);
+});
+
+test("más de 5.000 filas es 400 y se rechaza contando, sin cargar los negocios", async () => {
+  let loaded = 0;
+  const p = prisma([]);
+  p.deal = {
+    count: async () => MAX_REPORT_ROWS + 1,
+    findMany: async () => {
+      loaded++;
+      return [];
+    },
+  };
   await assert.rejects(
-    service.report("negocios", period, actor()),
-    (e) => e instanceof BadRequestException && /máximo es 5000/.test(e.message),
+    new AnalyticsService(p).report("negocios", period, actor()),
+    (e) => e instanceof BadRequestException && /5001 filas y el máximo es 5000/.test(e.message),
   );
+  assert.equal(loaded, 0);
+});
+
+test("la base recibe el alcance, el periodo en hora de Ecuador y los estados del reporte", async () => {
+  const wheres = [];
+  const p = prisma([]);
+  p.deal = {
+    count: async ({ where }) => (wheres.push(where), 0),
+    findMany: async ({ where }) => (wheres.push(where), []),
+  };
+  const service = new AnalyticsService(p);
+  await service.report("negocios", { ...period, status: "LOST" }, actor("VENDEDOR", "v1"));
+  const between = { gte: new Date("2026-11-01T05:00:00Z"), lt: new Date("2026-12-01T05:00:00Z") };
+  const lost = {
+    ownerId: "v1",
+    OR: [{ status: "LOST", OR: [{ closedAt: between }, { closedAt: null, updatedAt: between }] }],
+  };
+  assert.deepEqual(wheres, [lost, lost]);
+  wheres.length = 0;
+  await service.report("cierres", period, actor());
+  assert.deepEqual(wheres[0].OR.map((w) => w.status), ["WON", "LOST"]);
+  wheres.length = 0;
+  await service.report("negocios", period, actor());
+  assert.deepEqual(wheres[0].OR[0], { status: "OPEN", createdAt: between });
+  assert.equal(wheres[0].OR.length, 4);
+});
+
+test("con filtro de estado no se muestra una tasa de cierre, que siempre sería 0 o 100 %", async () => {
+  const report = await new AnalyticsService(prisma([deal("a", "WON", "100"), deal("b", "LOST", "30")])).report(
+    "cierres",
+    { ...period, status: "WON" },
+    actor(),
+  );
+  assert.equal(report.totals.at(-1)[0], "Total · 1 cierre");
 });

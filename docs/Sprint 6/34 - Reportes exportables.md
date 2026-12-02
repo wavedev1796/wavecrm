@@ -1,6 +1,6 @@
 # CRM-34 — Reportes exportables
 
-**Responsable:** Zaith Manangón · **Estado:** Parcial (4/5 criterios)
+**Responsable:** Zaith Manangón · **Estado:** Completo (5/5 criterios)
 
 ## Objetivo
 
@@ -12,7 +12,7 @@ Convertir `/reportes` en tres reportes tabulares filtrables (negocios del period
 - [x] Exportar CSV y PDF respeta filtros y alcance por rol e incluye filtros aplicados, fecha de generación y zona horaria America/Guayaquil.
 - [x] Textos que empiezan con =, +, -, @ se neutralizan en el CSV sin modificar los datos guardados en BD.
 - [x] Reportes grandes respetan límite controlado y muestran estado de carga/descarga sin bloquear la interfaz.
-- [ ] Los totales del archivo CSV y del PDF editorial marca Wave coinciden con la tabla y el PDF no corta filas entre páginas.
+- [x] Los totales del archivo CSV y del PDF editorial marca Wave coinciden con la tabla y el PDF no corta filas entre páginas.
 
 ## Implementación
 
@@ -77,12 +77,31 @@ Convertir `/reportes` en tres reportes tabulares filtrables (negocios del period
 3. Como VENDEDOR, abrir `/reportes?ownerId=<id de otro vendedor>`: la tabla muestra «Solo puedes consultar tus propios negocios.» y `/api/reportes/negocios?...&ownerId=<otro>` responde 403.
 4. En el diálogo de impresión, «Guardar como PDF» con un reporte de varias páginas: la cabecera se repite y ninguna fila queda partida.
 
+## Correcciones y pruebas pendientes (2026-12-02)
+
+### Implementación
+
+- `apps/api/src/modules/analytics/analytics.service.ts`: el tipo se valida con `Object.hasOwn` (antes `toString` pasaba el filtro); `reportWhere()` lleva periodo y estados a la base y `dealTable` cuenta antes de cargar, así un reporte de más de 5.000 filas se rechaza sin llegar a memoria; con filtro de estado se omite la tasa de cierre.
+- `apps/api/src/modules/analytics/report-csv.ts`: separador `;` en lugar de `,`.
+- `apps/web/styles/18-reportes.css`: se quita el `@page` propio. Era global y cambiaba el margen del PDF de cotizaciones; vale el de `15-cotizacion.css` (A4 vertical, 14 mm).
+- `test/e2e/reportes.spec.ts` (nuevo): 120 negocios en `pruebas`, descarga del CSV, documento imprimible, alcance del VENDEDOR y pestañas.
+
+### Decisiones
+
+- **`;` con BOM**, como la plantilla de importación del Sprint 2. Con `,`, Excel (separador de lista `;`) abría todo en una columna. La línea `sep=,` se descartó: rompe las tildes. Los importes llevan punto decimal; en un Excel con coma decimal no se probó.
+- **El límite no cubre Rendimiento por vendedor:** sus filas son vendedores. Sus negocios se acotan por periodo en la base.
+
+### Validación
+
+- Unitarias del API 348/348; integración `analytics.http.test.cjs` 3/3 contra `pruebas`. Los defectos del API se corrigieron con prueba previa en rojo.
+- e2e `reportes.spec.ts` 3/3 contra `pruebas`, con build de producción en los puertos 3100/4100 (no en 3000/4000); sin datos sobrantes. Cubre el clic en «Exportar CSV», el VENDEDOR en el navegador (403 en pantalla, CSV y PDF) y el cambio de pestaña sin desborde a 1366 y 375 px.
+- PDF real de 120 filas: 9 páginas A4 vertical, cabecera en todas, ninguna fila partida ni repetida, totales solo al final y `$7.260,00` igual que en pantalla y CSV.
+- CSV descargado abierto en Excel: 8 columnas, total numérico 7260, tildes correctas, ninguna fórmula y `'=SUM(A1:A2)` como texto.
+- Suite web 495/498: las 3 fallas de `features/pipeline/actions.test.ts` son de `c239860`, que hizo obligatorio el canal sin actualizar esa prueba; una copia temporal con canal pasa 44/44.
+- Lint de los archivos de CRM-34 y del API sin errores; `tsc` web sin errores. El `pnpm lint` completo falla por `features/dashboard/dashboard-query.ts` (CRM-33, en curso en otra sesión).
+
 ## Pendientes
 
-- Generar un PDF de varias páginas y comprobar que no corta filas (criterio 5), y abrir el CSV en Excel.
-- Revisar el cambio de pestaña en el navegador y el esqueleto durante esa navegación.
-- `report()` valida el tipo con `in`, que también acepta nombres heredados como `toString` en lugar de responder 404: usar `Object.hasOwn`.
-- El límite de 5.000 filas se revisa después de cargar todos los negocios en memoria (`deals()` no filtra por fecha en la base).
-- Con el filtro Estado = Ganado, la tasa de cierre de «Ganados y perdidos» siempre sale 100 %.
-- OK de Eduardo a los cambios en `analytics` (ver _Decisiones_).
-- `features/pipeline/actions.test.ts`: 3 pruebas fallan; probablemente desde CRM-106, sin confirmar.
+- OK de Eduardo a los cambios en `analytics` (ver _Decisiones_) y aviso del cambio en `@wave/shared`.
+- `features/pipeline/actions.test.ts`: agregar el canal al formulario de la prueba; es del pipeline y necesita OK.
+- Al cambiar de pestaña, el aviso de carga tarda en aparecer (1,8 s medidos en `next dev`) porque la página espera la sesión y la lista de vendedores antes de pintar.
