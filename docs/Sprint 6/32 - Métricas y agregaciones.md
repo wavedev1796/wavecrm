@@ -46,6 +46,19 @@ Publicar métricas de pipeline, cierres, facturación y pérdidas que se puedan 
 - Se añadió `apps/api/test/integracion/analytics.http.test.cjs` para validación HTTP con la base `pruebas`; el hook de conexión no terminó en esta sesión.
 - Web unitarias: 464/465; layout, reportes y configuración pasan 4/4. La única falla es una prueba del formulario de invitación de usuarios, fuera del alcance del ticket.
 
-## Pendientes
+## Integración HTTP y build (2026-12-01)
 
-- Repetir `pnpm --filter @wave/web build` cuando el directorio `apps/web/.next` permita escritura al proceso de Next.
+Bloque añadido por Zaith Manangón.
+
+### Implementación
+
+- Sin cambios de código.
+
+### Decisiones
+
+- La integración necesitaba las migraciones del sprint en `pruebas`. Se aplicaron antes de correrla (ver CRM-35 y CRM-106).
+
+### Validación
+
+- `apps/api/test/integracion/analytics.http.test.cjs` contra `pruebas`: 2/2 (`/analytics/summary` con subtotal 100.00, total 115.00, zona `America/Guayaquil` y 403 a `ownerId` ajeno).
+- Build web de producción completo (`NEXT_BUILD_DIR=.next-lighthouse`, 25 rutas).

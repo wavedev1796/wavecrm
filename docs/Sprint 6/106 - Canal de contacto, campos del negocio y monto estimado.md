@@ -1,6 +1,6 @@
 # CRM-106 — Canal de contacto, campos del negocio y monto estimado
 
-**Responsable:** Eduardo Garcia · **Estado:** Parcial (4/5 criterios; falta aplicar la migración en la base compartida)
+**Responsable:** Eduardo Garcia · **Estado:** Completo (5/5 criterios; migración e integración HTTP cerradas por Zaith Manangón el 2026-12-01)
 
 ## Objetivo
 
@@ -12,7 +12,7 @@ Registrar el origen y contexto de los negocios, aceptar un monto estimado aún d
 - [x] El monto estimado puede quedar vacío y se presenta como “Por definir”; los subtotales nulos se consideran cero en analítica y forecast.
 - [x] El alta con canal, fecha y contexto crea la primera actividad completada; WhatsApp tiene su tipo propio y cumple la evidencia de interacción.
 - [x] Tablero y reportes filtran por canal/prioridad; resumen de ganados y CSV exponen el canal.
-- [ ] La migración se aplicó y verificó en la base compartida.
+- [x] La migración se aplicó y verificó en la base compartida.
 
 ## Implementación
 
@@ -40,6 +40,20 @@ Registrar el origen y contexto de los negocios, aceptar un monto estimado aún d
 - Pruebas focalizadas de web: 25/25; incluyen monto vacío y edición de negocios históricos sin canal.
 - No se aplicó la migración porque la sesión no cuenta con conexión autorizada a la base compartida; Prisma valida el esquema con URL local de forma offline.
 
-## Pendientes
+## Migración aplicada e integración HTTP (2026-12-01)
 
-- Aplicar la migración en las bases acordadas y ejecutar la integración HTTP contra una base de prueba.
+Bloque añadido por Zaith Manangón.
+
+### Implementación
+
+- `apps/api/test/integracion/pipeline.http.test.cjs`: prueba «CRM-106: alta sin monto con canal WhatsApp…». Crea un negocio sin `value`, con canal `WHATSAPP`, fecha de contacto, contexto y prioridad `HIGH`. Comprueba que `value` vuelve `null`, que la primera actividad es `WHATSAPP` completada con el contexto y que `GET /deals?channel=WHATSAPP` lo devuelve. Al final borra el negocio, porque las pruebas siguientes cuentan los negocios del pipeline.
+
+### Decisiones
+
+- Orden del flujo de Neon: primero `pruebas`, después `development`. `prisma migrate deploy` aplicó `20261130120000_sales_goals` y `20261130130000_deal_enrichment_and_analytics_indexes` en las dos ramas. Las dos migraciones son aditivas.
+- `prisma migrate status` sigue avisando de `20260926220000_restore_password_history_default`, que existe en las bases y no en el repo. Es anterior a este sprint y no bloquea `deploy`.
+
+### Validación
+
+- `migrate deploy` en `pruebas` y `development`: «All migrations have been successfully applied».
+- `pipeline.http.test.cjs` contra `pruebas`: 13/13, incluida la prueba nueva.

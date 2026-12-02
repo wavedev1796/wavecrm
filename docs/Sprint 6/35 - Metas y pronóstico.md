@@ -49,7 +49,19 @@ Definir metas mensuales por vendedor, calcular el avance sobre cierres ganados v
 - La prueba HTTP de metas está en `apps/api/test/integracion/analytics.http.test.cjs`; su hook no terminó por la conexión de base de datos de pruebas.
 - Web unitarias: 464/465; las pruebas de configuración y layout relevantes pasan 4/4. La única falla corresponde al formulario de invitación, fuera del alcance de este ticket.
 
-## Pendientes
+## Migración aplicada e integración HTTP (2026-12-01)
 
-- Aplicar `20261130120000_sales_goals` en las bases de datos de desarrollo y pruebas.
-- Repetir el build web cuando se pueda escribir en `apps/web/.next`.
+Bloque añadido por Zaith Manangón.
+
+### Implementación
+
+- Sin cambios de código.
+
+### Decisiones
+
+- `20261130120000_sales_goals` se aplicó primero en `pruebas` y después en `development` con `prisma migrate deploy`.
+
+### Validación
+
+- `apps/api/test/integracion/analytics.http.test.cjs` contra `pruebas`: 2/2. Cubre JWT, filtros de Ecuador, montos de líneas, 403 a otro vendedor, metas solo para ADMIN con auditoría y vendedor viendo solo su fila. El hook que antes se quedaba esperando terminó con normalidad después de aplicar las migraciones.
+- Build web de producción completo (`NEXT_BUILD_DIR=.next-lighthouse`), sin el `EPERM` anterior.

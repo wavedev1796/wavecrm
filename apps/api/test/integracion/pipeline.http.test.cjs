@@ -192,6 +192,35 @@ test("alta real persiste negocio USD y su historial en la misma transaccion", as
   assert.equal(history.body[0].fromStageId, null);
   assert.equal(history.body[0].changedById, user.id);
 });
+test("CRM-106: alta sin monto con canal WhatsApp crea la primera interacción y filtra por canal", async () => {
+  const created = await call("/deals", {
+    method: "POST",
+    body: {
+      title: "Origen WhatsApp",
+      pipelineId: pipeline,
+      stageId: stage,
+      companyId: company.id,
+      channel: "WHATSAPP",
+      contactedAt: today,
+      description: "Pidió precios por WhatsApp",
+      priority: "HIGH",
+    },
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  assert.deepEqual(
+    [created.body.value, created.body.channel, created.body.priority],
+    [null, "WHATSAPP", "HIGH"],
+  );
+  const first = await activities("/deals/" + created.body.id);
+  assert.deepEqual(
+    first.map((a) => [a.type, a.status, a.description]),
+    [["WHATSAPP", "COMPLETED", "Pidió precios por WhatsApp"]],
+  );
+  const listed = await call(`/deals?pipelineId=${pipeline}&channel=WHATSAPP`);
+  assert.deepEqual(listed.body.data.map((d) => d.id), [created.body.id]);
+  // Las pruebas siguientes cuentan los negocios de este pipeline.
+  assert.equal((await call("/deals/" + created.body.id, { method: "DELETE" })).status, 200);
+});
 test("rechaza fechas, montos, relaciones y responsables invalidos sin altas parciales", async () => {
   const base = {
     title: "Validacion",
