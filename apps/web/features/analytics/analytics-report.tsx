@@ -48,30 +48,6 @@ export function AnalyticsReport({
     byStage: Row[];
   };
 }) {
-  const exportRows = [
-    {
-      seccion: "Resumen",
-      openDealsCount: summary.openDealsCount,
-      openSubtotal: summary.openSubtotal,
-      openTotalWithTax: summary.openTotalWithTax,
-      wonCount: summary.wonCount,
-      wonSubtotal: summary.wonSubtotal,
-      wonTotalWithTax: summary.wonTotalWithTax,
-      lostCount: summary.lostCount,
-      lostSubtotal: summary.lostSubtotal,
-      rejectedCount: summary.rejectedCount,
-      invoicedCount: summary.invoicedCount,
-      invoicedSubtotal: summary.invoicedSubtotal,
-      winRate: summary.winRate,
-      weightedForecast: forecast.weightedForecast,
-      wonMonthSubtotal: forecast.wonMonthSubtotal,
-    },
-    ...(summary.byChannel ?? []).map((r) => ({ seccion: "Ganados por canal", channel: r.channel, count: r.count, wonSubtotal: r.wonSubtotal })),
-    ...funnel.map((r) => ({ seccion: "Embudo", ...r })),
-    ...losses.map((r) => ({ seccion: "Motivos de pérdida", ...r })),
-    ...owners.map((r) => ({ seccion: "Por responsable", ...r })),
-    ...forecast.byStage.map((r) => ({ seccion: "Pronóstico por etapa", ...r })),
-  ];
   return (
     <div className="analytics-page">
       <div className="analytics-top">
@@ -79,7 +55,7 @@ export function AnalyticsReport({
           Importes en USD. Subtotal es comercial y excluye IVA; total con IVA se
           muestra para conciliación.
         </p>
-        <ReportActions rows={exportRows} />
+        <ReportActions />
       </div>
       <section className="analytics-metrics" aria-label="Resumen comercial">
         {metric(

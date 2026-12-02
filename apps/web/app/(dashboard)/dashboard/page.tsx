@@ -97,7 +97,7 @@ export default async function DashboardPage() {
             <h2>Pronóstico por etapa</h2>
             <p>Subtotal abierto × probabilidad configurada en cada etapa.</p>
           </div>
-          <Link className="button button--secondary" href="/reportes">
+          <Link className="button button--secondary" href="/reportes?vista=resumen">
             Ver reportes
           </Link>
         </div>
@@ -125,7 +125,7 @@ export default async function DashboardPage() {
               Ecuador.
             </p>
           </div>
-          <Link className="button button--secondary" href="/reportes">
+          <Link className="button button--secondary" href="/reportes?vista=vendedores">
             Ver análisis
           </Link>
         </div>

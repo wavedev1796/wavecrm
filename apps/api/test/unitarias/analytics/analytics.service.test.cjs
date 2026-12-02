@@ -90,7 +90,8 @@ test("pronóstico pondera los negocios abiertos y separa el ganado del mes", asy
     deal("open", "OPEN", "101.25", "v1", {
       stage: { id: "s1", name: "Propuesta", position: 1, probability: 40 },
     }),
-    deal("won", "WON", "50"),
+    // "Ganado del mes" es el mes en curso: la fecha fija de deal() rompía la prueba al cambiar de mes.
+    deal("won", "WON", "50", "v1", { closedAt: new Date() }),
   ];
   const result = await new AnalyticsService(prisma(rows)).forecast({}, actor());
   assert.equal(result.openSubtotal, "101.25");

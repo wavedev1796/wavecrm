@@ -6,6 +6,14 @@ import {
   Optional,
 } from "@nestjs/common";
 import { Prisma } from "@wave/database";
+import {
+  ESTADO_FACTURA,
+  ESTADO_NEGOCIO,
+  MOTIVO_CIERRE,
+  type BillingStatus,
+  type DealStatus,
+  type LossReason,
+} from "@wave/shared";
 import type { JwtPayload } from "../auth/auth.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { dealTotals } from "../pipeline/deal-rules";
@@ -13,6 +21,7 @@ import { ApiCacheService } from "../cache/api-cache.service";
 import type {
   AnalyticsQueryDto,
   GoalQueryDto,
+  ReportQueryDto,
   UpsertGoalDto,
 } from "./analytics.dto";
 
@@ -47,6 +56,64 @@ const dealMoney = (deal: any) =>
 const closedDate = (deal: any) => deal.closedAt ?? deal.updatedAt;
 const inRange = (date: Date, range: { start?: Date; end?: Date }) =>
   (!range.start || date >= range.start) && (!range.end || date < range.end);
+
+// CRM-34: reportes tabulares. Pantalla, CSV y PDF leen la misma tabla, así lo exportado es lo visible.
+export const MAX_REPORT_ROWS = 5000;
+const REPORTS = {
+  negocios: "Negocios del periodo",
+  cierres: "Ganados y perdidos",
+  vendedores: "Rendimiento por vendedor",
+} as const;
+type ReportType = keyof typeof REPORTS;
+type Cell = string | number | null;
+export type ReportTable = {
+  type: ReportType;
+  title: string;
+  filters: string[];
+  generatedAt: string;
+  timezone: "America/Guayaquil";
+  columns: { label: string; kind?: "money" | "number" | "percent" }[];
+  rows: Cell[][];
+  totals: Cell[][];
+};
+const ecuadorDay = (date: Date) =>
+  new Date(date.getTime() - OFFSET).toISOString().slice(0, 10);
+const generatedAt = () =>
+  new Intl.DateTimeFormat("es-EC", {
+    timeZone: "America/Guayaquil",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(new Date());
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const percent = (part: number, whole: number) =>
+  whole ? Number(((part / whole) * 100).toFixed(2)) : null;
+const client = (deal: any) =>
+  [
+    deal.contact && `${deal.contact.firstName} ${deal.contact.lastName}`,
+    deal.company?.name,
+  ]
+    .filter(Boolean)
+    .join(" · ") || null;
+const billingLabel = (deal: any) => {
+  const statuses = deal.quotes
+    .map((q: any) => q.billing?.status)
+    .filter(Boolean) as BillingStatus[];
+  const status = statuses.includes("AUTHORIZED") ? "AUTHORIZED" : statuses[0];
+  return status ? ESTADO_FACTURA[status] : "Sin factura";
+};
+const lossLabel = (deal: any) =>
+  deal.status === "LOST"
+    ? [
+        deal.lossReason ? MOTIVO_CIERRE[deal.lossReason as LossReason] : "Sin motivo",
+        deal.lossDetail,
+      ]
+        .filter(Boolean)
+        .join(" — ")
+    : null;
 
 @Injectable()
 export class AnalyticsService {
@@ -84,6 +151,8 @@ export class AnalyticsService {
           select: { id: true, name: true, position: true, probability: true },
         },
         owner: { select: { id: true, name: true, role: true, active: true } },
+        contact: { select: { firstName: true, lastName: true } },
+        company: { select: { name: true } },
         items: {
           select: {
             quantity: true,
@@ -249,7 +318,10 @@ export class AnalyticsService {
             where: { active: true, role: "VENDEDOR" },
             select: { id: true, name: true },
           })
-        : [{ id: user.sub, name: "Mi resumen" }];
+        : await this.prisma.user.findMany({
+            where: { id: user.sub },
+            select: { id: true, name: true },
+          });
     const sameMonth = Boolean(
       query.from && query.to && query.from.slice(0, 7) === query.to.slice(0, 7),
     );
@@ -283,6 +355,203 @@ export class AnalyticsService {
             : null,
       };
     });
+  }
+
+  /** CRM-34. Sin caché: la fecha de generación es parte del reporte. */
+  async report(
+    type: string,
+    query: ReportQueryDto,
+    user: JwtPayload,
+  ): Promise<ReportTable> {
+    if (!(type in REPORTS))
+      throw new NotFoundException("El reporte no existe.");
+    const kind = type as ReportType;
+    const table =
+      kind === "vendedores"
+        ? await this.sellerTable(query, user)
+        : await this.dealTable(kind, query, user);
+    if (table.rows.length > MAX_REPORT_ROWS)
+      throw new BadRequestException(
+        `El reporte tiene ${table.rows.length} filas y el máximo es ${MAX_REPORT_ROWS}. Acota el periodo o los filtros.`,
+      );
+    const ownerId = user.role === "VENDEDOR" ? user.sub : query.ownerId;
+    const owner = ownerId
+      ? await this.prisma.user.findUnique({
+          where: { id: ownerId },
+          select: { name: true },
+        })
+      : null;
+    const filters = [
+      `Periodo: ${query.from} a ${query.to}`,
+      `Vendedor: ${owner?.name ?? (ownerId ? "Desconocido" : "Todo el equipo")}`,
+    ];
+    if (kind !== "vendedores")
+      filters.push(
+        `Estado: ${query.status ? ESTADO_NEGOCIO[query.status] : "Todos"}`,
+      );
+    return {
+      type: kind,
+      title: REPORTS[kind],
+      filters,
+      generatedAt: generatedAt(),
+      timezone: "America/Guayaquil",
+      ...table,
+    };
+  }
+
+  private async dealTable(
+    kind: "negocios" | "cierres",
+    query: ReportQueryDto,
+    user: JwtPayload,
+  ) {
+    const { opened, won, lost, rejected } = this.ranged(
+      await this.deals(query, user),
+      query,
+    );
+    const pool =
+      kind === "negocios" ? [...opened, ...won, ...lost, ...rejected] : [...won, ...lost];
+    const when = (d: any) =>
+      (d.status === "OPEN" ? d.createdAt : closedDate(d)).getTime();
+    const deals = pool
+      .filter((d) => !query.status || d.status === query.status)
+      .sort((a, b) => when(b) - when(a));
+    const label = (d: any) => ESTADO_NEGOCIO[d.status as DealStatus];
+    const owner = (d: any) => d.owner?.name ?? "Sin responsable";
+    const closed = (d: any) => (d.status === "OPEN" ? null : ecuadorDay(closedDate(d)));
+    const all = this.sums(deals);
+    if (kind === "negocios") {
+      const tax = deals.reduce((sum, d) => sum.plus(dealMoney(d).tax), empty());
+      return {
+        columns: [
+          { label: "Negocio" },
+          { label: "Cliente / empresa" },
+          { label: "Etapa" },
+          { label: "Estado" },
+          { label: "Responsable" },
+          { label: "Fecha de cierre" },
+          { label: "Subtotal", kind: "money" as const },
+          { label: "IVA", kind: "money" as const },
+          { label: "Total", kind: "money" as const },
+          { label: "Wave Billing" },
+        ],
+        rows: deals.map((d) => {
+          const m = dealMoney(d);
+          return [
+            d.title,
+            client(d),
+            d.stage.name,
+            label(d),
+            owner(d),
+            closed(d),
+            money(m.subtotal),
+            money(m.tax),
+            money(m.total),
+            billingLabel(d),
+          ];
+        }),
+        totals: [
+          [
+            `Total · ${plural(deals.length, "negocio", "negocios")}`,
+            null, null, null, null, null,
+            money(all.subtotal),
+            money(tax),
+            money(all.total),
+            null,
+          ],
+        ],
+      };
+    }
+    const wins = deals.filter((d) => d.status === "WON");
+    const losses = deals.filter((d) => d.status === "LOST");
+    const total = (name: string, rows: any[]) => {
+      const sum = this.sums(rows);
+      return [name, null, null, null, null, null, money(sum.subtotal), money(sum.total)];
+    };
+    const rate = percent(wins.length, deals.length);
+    return {
+      columns: [
+        { label: "Negocio" },
+        { label: "Cliente / empresa" },
+        { label: "Resultado" },
+        { label: "Responsable" },
+        { label: "Fecha de cierre" },
+        { label: "Motivo de pérdida" },
+        { label: "Subtotal", kind: "money" as const },
+        { label: "Total con IVA", kind: "money" as const },
+      ],
+      rows: deals.map((d) => {
+        const m = dealMoney(d);
+        return [
+          d.title,
+          client(d),
+          label(d),
+          owner(d),
+          closed(d),
+          lossLabel(d),
+          money(m.subtotal),
+          money(m.total),
+        ];
+      }),
+      totals: [
+        total(`Ganados · ${wins.length}`, wins),
+        total(`Perdidos · ${losses.length}`, losses),
+        total(
+          `Total · ${plural(deals.length, "cierre", "cierres")} · tasa de cierre ${rate == null ? "—" : `${rate} %`}`,
+          deals,
+        ),
+      ],
+    };
+  }
+
+  private async sellerTable(query: ReportQueryDto, user: JwtPayload) {
+    const rows = (await this.byOwnerData(query, user)).filter(
+      (r) => user.role === "VENDEDOR" || !query.ownerId || r.ownerId === query.ownerId,
+    );
+    const sum = (pick: (r: (typeof rows)[number]) => Prisma.Decimal.Value | null) =>
+      rows.reduce((acc, r) => acc.plus(pick(r) ?? 0), empty());
+    const count = (pick: (r: (typeof rows)[number]) => number) =>
+      rows.reduce((acc, r) => acc + pick(r), 0);
+    const won = count((r) => r.wonCount);
+    const lost = count((r) => r.lostCount);
+    const wonSubtotal = sum((r) => r.wonSubtotal);
+    const goals = sum((r) => r.goalAmount);
+    const withGoal = rows.some((r) => r.goalAmount != null);
+    return {
+      columns: [
+        { label: "Vendedor" },
+        { label: "Abiertos", kind: "number" as const },
+        { label: "Ganados", kind: "number" as const },
+        { label: "Perdidos", kind: "number" as const },
+        { label: "Tasa de cierre", kind: "percent" as const },
+        { label: "Subtotal ganado", kind: "money" as const },
+        { label: "Meta mensual", kind: "money" as const },
+        { label: "Cumplimiento", kind: "percent" as const },
+      ],
+      rows: rows.map((r) => [
+        r.owner,
+        r.openCount,
+        r.wonCount,
+        r.lostCount,
+        percent(r.wonCount, r.wonCount + r.lostCount),
+        r.wonSubtotal,
+        r.goalAmount,
+        r.goalProgressPercent,
+      ]),
+      totals: [
+        [
+          `Total · ${plural(rows.length, "vendedor", "vendedores")}`,
+          count((r) => r.openCount),
+          won,
+          lost,
+          percent(won, won + lost),
+          money(wonSubtotal),
+          withGoal ? money(goals) : null,
+          withGoal && !goals.isZero()
+            ? Number(wonSubtotal.dividedBy(goals).times(100).toFixed(2))
+            : null,
+        ],
+      ],
+    };
   }
 
   private period(query: GoalQueryDto) {

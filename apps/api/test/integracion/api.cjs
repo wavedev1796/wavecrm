@@ -49,7 +49,7 @@ async function startApi() {
     return { status: response.status, headers: response.headers, body: text ? JSON.parse(text) : null };
   }
 
-  return { call, inbox, prisma: app.get(PrismaService), reminders: app.get(ActivityRemindersService), close: () => app.close() };
+  return { base, call, inbox, prisma: app.get(PrismaService), reminders: app.get(ActivityRemindersService), close: () => app.close() };
 }
 
 module.exports = { startApi };

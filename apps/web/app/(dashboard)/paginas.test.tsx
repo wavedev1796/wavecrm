@@ -3,7 +3,7 @@ import { expect, test, vi } from "vitest";
 import { authenticatedApi } from "@/lib/authenticated-api";
 import ActividadesPage from "./actividades/page";
 import ConfiguracionPage from "./configuracion/page";
-import ReportesPage from "./reportes/page";
+import { ResumenPanel } from "../../features/analytics/resumen-panel";
 
 vi.mock("@/lib/authenticated-api", () => ({
   authenticatedApi: vi.fn(async (path: string) => {
@@ -37,7 +37,7 @@ test("la agenda de actividades carga una lista real y las otras secciones pendie
     screen.getByText("No hay actividades en este rango"),
   ).toBeInTheDocument();
   activities.unmount();
-  render(await ReportesPage({ searchParams: Promise.resolve({}) }));
+  render(await ResumenPanel({ params: {}, from: "2026-11-01", to: "2026-11-30", users: null }));
   expect(screen.getByRole("heading", { name: "Embudo por etapa" })).toBeInTheDocument();
 });
 

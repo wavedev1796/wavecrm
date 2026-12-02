@@ -114,6 +114,35 @@ test("analytics aplica JWT, filtros temporales Ecuador, montos de líneas y lím
   );
 });
 
+test("CRM-34: el CSV neutraliza fórmulas sin tocar la BD y el VENDEDOR no exporta filas ajenas", async () => {
+  await api.prisma.deal.update({ where: { id: deal.id }, data: { title: "=SUM(A1:A2)" } });
+  const query = `from=${today}&to=${today}`;
+  const csv = await fetch(`${api.base}/analytics/reports/negocios/export.csv?${query}`, {
+    headers: { Authorization: `Bearer ${sellerToken}` },
+  });
+  assert.equal(csv.status, 200);
+  assert.match(csv.headers.get("content-type"), /text\/csv; charset=utf-8/);
+  assert.match(csv.headers.get("content-disposition"), /attachment; filename="wave-crm-negocios-/);
+  const text = new TextDecoder("utf-8", { ignoreBOM: true }).decode(await csv.arrayBuffer());
+  assert.equal(text.charCodeAt(0), 0xfeff);
+  assert.match(text, /"'=SUM\(A1:A2\)"/);
+  assert.match(text, /America\/Guayaquil/);
+  assert.equal((await api.prisma.deal.findUnique({ where: { id: deal.id } })).title, "=SUM(A1:A2)");
+
+  const screen = await as(sellerToken, `/analytics/reports/negocios?${query}`);
+  assert.equal(screen.status, 200, JSON.stringify(screen.body));
+  assert.equal(screen.body.rows.length, 1);
+  assert.equal(
+    (await as(sellerToken, `/analytics/reports/negocios?${query}&ownerId=${other.id}`)).status,
+    403,
+  );
+  assert.equal(
+    (await as(otherToken, `/analytics/reports/negocios?${query}`)).body.rows.length,
+    0,
+  );
+  assert.equal((await as(sellerToken, `/analytics/reports/otro?${query}`)).status, 404);
+});
+
 test("metas: solo ADMIN configura, queda auditado y VENDEDOR consulta su propia fila", async () => {
   assert.equal(
     (

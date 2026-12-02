@@ -11,6 +11,7 @@ Los PDF recibidos contienen diagramas de flujo y casos planificados. El alcance 
 | CRM    | Ticket                                                     | Responsable    | Estado                   |
 | ------ | ---------------------------------------------------------- | -------------- | ------------------------ |
 | CRM-32 | [Métricas y agregaciones](32 - Métricas y agregaciones.md) | Eduardo Garcia | Completo (5/5 criterios) |
+| CRM-34 | [Reportes exportables](34 - Reportes exportables.md)       | Zaith Manangón | Parcial (4/5 criterios) |
 | CRM-35 | [Metas y pronóstico](35 - Metas y pronóstico.md)           | Eduardo Garcia | Completo (5/5 criterios) |
 | CRM-104 | [Rendimiento, caché y validación Lighthouse](104 - Rendimiento, caché y validación Lighthouse.md) | Eduardo Garcia | Parcial (4/5 criterios; Lighthouse pendiente) |
 | CRM-106 | [Canal de contacto, campos del negocio y monto estimado](106 - Canal de contacto, campos del negocio y monto estimado.md) | Eduardo Garcia | Parcial (4/5 criterios; migración pendiente) |

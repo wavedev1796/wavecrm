@@ -1,0 +1,55 @@
+/* CRM-34: pestañas y tablas de /reportes, y documento editorial A4 de /imprimir/reportes. */
+
+/* Pestañas: misma piel que las de la ficha del negocio (.deal-tabs en pipeline.css). */
+.report-tabs{display:flex;gap:5px;overflow-x:auto;border-bottom:1px solid var(--wave-line);scrollbar-width:thin}
+.report-tab{display:inline-flex;flex:0 0 auto;align-items:center;min-height:46px;padding:0 13px;border-bottom:2px solid transparent;color:var(--wave-muted-strong);font-size:.86rem;font-weight:600;white-space:nowrap;text-decoration:none;transition:color 160ms ease,background 160ms ease}
+.report-tab:hover{color:var(--wave-blue);background:var(--wave-blue-soft)}
+.report-tab.is-active{border-bottom-color:var(--wave-blue);color:var(--wave-blue)}
+.report-tab:focus-visible{outline:3px solid var(--wave-blue);outline-offset:-3px;border-radius:8px 8px 0 0}
+
+.report-card{display:grid;gap:14px;padding:16px;min-width:0}
+.report-card>*{min-width:0}
+.report-toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px 16px;flex-wrap:wrap}
+.report-toolbar>p{margin:0;color:var(--wave-muted-strong);font-size:.84rem}
+.report-export{display:grid;gap:8px;justify-items:end}
+.report-actions .button svg{width:16px;height:16px}
+.report-actions a.button{text-decoration:none}
+.report-table .is-num{text-align:right;font-variant-numeric:tabular-nums}
+.report-table tfoot td{border-top:1px solid var(--wave-line-strong);background:var(--wave-page);font-weight:700;color:var(--wave-ink)}
+.report-table .report-empty{padding:28px 18px;text-align:left;color:var(--wave-muted-strong);white-space:normal}
+
+/* Documento editorial. En pantalla se ve como una hoja; al imprimir, la hoja es la página A4. */
+.report-doc{min-height:100vh;padding:24px 16px 48px;background:var(--wave-page);color:var(--wave-ink);font-variant-numeric:tabular-nums}
+.report-doc>.alert{max-width:210mm;margin:0 auto}
+.report-doc__print{position:fixed;top:16px;right:16px;z-index:1}
+.report-doc__sheet{max-width:210mm;margin:0 auto;padding:16mm 14mm;background:var(--wave-white);border:1px solid var(--wave-line);border-radius:10px;box-shadow:var(--shadow-sm)}
+.report-doc__head{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;padding-bottom:12px;border-bottom:2px solid var(--wave-blue)}
+.report-doc__head img{display:block;width:auto;height:34px}
+.report-doc__head>div{text-align:right}
+.report-doc__head h1{margin:0;font-size:1.5rem;font-weight:800;letter-spacing:-.01em;color:var(--wave-ink)}
+.report-doc__head p{margin:4px 0 0;font-size:.78rem;color:var(--wave-muted-strong)}
+.report-doc__filters{display:flex;justify-content:space-between;align-items:baseline;gap:8px 20px;flex-wrap:wrap;margin:14px 0 16px;padding:9px 12px;border-radius:8px;background:var(--wave-page);font-size:.78rem}
+.report-doc__filters ul{display:flex;flex-wrap:wrap;gap:4px 18px;margin:0;padding:0;list-style:none;font-weight:600}
+.report-doc__filters p{margin:0;color:var(--wave-muted-strong)}
+.report-doc .table-scroll{overflow:visible}
+.report-doc .table{background:transparent}
+.report-doc .table th{padding:7px 6px;border-bottom:1.5px solid var(--wave-ink);color:var(--wave-blue);font-size:.62rem;letter-spacing:.04em;white-space:normal;vertical-align:bottom}
+.report-doc .table td{padding:6px;border-bottom:1px solid var(--wave-line);font-size:.72rem;white-space:normal;vertical-align:top}
+.report-doc .table .is-num{white-space:nowrap}
+.report-doc .table tbody tr:hover{background:none}
+.report-doc .report-table tfoot td{border-top:1.5px solid var(--wave-ink);border-bottom:0;background:var(--wave-page)}
+.report-table tfoot tr+tr td,.report-doc .report-table tfoot tr+tr td{border-top:1px solid var(--wave-line)}
+.report-doc__foot{margin-top:18px;font-size:.7rem;color:var(--wave-muted-strong)}
+/* La cabecera se repite en cada página; las filas y los totales no se parten; los totales salen una sola vez. */
+.report-doc thead{display:table-header-group}
+.report-doc tfoot{display:table-row-group;break-inside:avoid}
+.report-doc tr{break-inside:avoid}
+
+@media print{
+  @page{size:A4 portrait;margin:14mm 12mm}
+  .report-doc{min-height:0;padding:0;background:none;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .report-doc__print{display:none!important}
+  .report-doc__sheet{max-width:none;padding:0;border:0;border-radius:0;box-shadow:none}
+}
+@media(prefers-reduced-motion:reduce){.report-tab{transition:none}}
+@media(max-width:760px){.report-export{justify-items:start}.report-doc__sheet{padding:20px 16px}.report-doc__head{flex-direction:column;align-items:flex-start}.report-doc__head>div{text-align:left}}

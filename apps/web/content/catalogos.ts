@@ -1,14 +1,11 @@
 import type {
   ActivityStatus,
   ActivityType,
-  BillingStatus,
   DealChannel,
   DealPriority,
   DealType,
-  DealStatus,
   DocumentCode,
   DocumentType,
-  LossReason,
   PaymentMethod,
   QuoteStatus,
   StageRequirement,
@@ -18,18 +15,13 @@ import type {
 // Etiquetas de los códigos de @wave/shared. `satisfies` obliga a cubrir cada código:
 // si el schema suma un estado, TypeScript marca aquí la etiqueta que falta.
 // Cada etiqueta llega con la pantalla que la muestra.
+// Estado del negocio, motivo de cierre y estado de factura viven en @wave/shared porque el CSV del API (CRM-34) también los usa.
+export { ESTADO_FACTURA, ESTADO_NEGOCIO, MOTIVO_CIERRE } from "@wave/shared";
 
 export const ROL_USUARIO = {
   ADMIN: "Administrador",
   VENDEDOR: "Vendedor",
 } as const satisfies Record<UserRole, string>;
-
-export const ESTADO_NEGOCIO = {
-  OPEN: "Abierto",
-  WON: "Ganado",
-  LOST: "Perdido",
-  REJECTED: "Rechazado",
-} as const satisfies Record<DealStatus, string>;
 
 export const TIPO_ACTIVIDAD = {
   CALL: "Llamada",
@@ -67,25 +59,6 @@ export const TIPO_DOCUMENTO = {
   PASAPORTE: { etiqueta: "Pasaporte", ejemplo: "AB123456" },
 } as const satisfies Record<DocumentType, { etiqueta: string; ejemplo: string }>;
 
-// Motivos de perdido y de rechazado (LOSS_REASONS y REJECTION_REASONS de @wave/shared).
-export const MOTIVO_CIERRE = {
-  NEGOTIATION: "Problemas de negociación",
-  COMPETITOR: "Competencia",
-  NO_BUDGET: "Falta de presupuesto",
-  NO_RESPONSE: "Falta de respuesta",
-  BAD_TIMING: "Falta de tiempo",
-  OTHER: "Otro",
-  NEED_POSTPONED: "Necesidad aplazada",
-  PRIORITY_CHANGE: "Cambio de prioridades",
-  CLIENT_DECLINED: "Cliente rechaza definitivamente",
-  PRODUCT_MISMATCH: "Producto no adecuado",
-  REQUIREMENTS_UNMET: "Cliente no cumple requisitos",
-  COMMERCIAL_RISK: "Riesgo comercial",
-  OUT_OF_SCOPE: "Solicitud fuera del alcance",
-  DO_NOT_CONTACT: "Cliente solicita no ser contactado",
-  NO_PAYMENT: "No realizó el pago",
-} as const satisfies Record<LossReason, string>;
-
 export const ESTADO_ACTIVIDAD = {
   PENDING: "Pendiente",
   COMPLETED: "Completada",
@@ -113,16 +86,7 @@ export const REQUISITO_ETAPA = {
   PROPOSAL_SENT: "Propuesta enviada",
 } as const satisfies Record<StageRequirement, string>;
 
-// Wave Billing (CRM-31): estado de la entrega de una factura y forma de pago del SRI.
-export const ESTADO_FACTURA = {
-  PENDING: "Enviando",
-  FAILED: "Con error",
-  SENT: "En el SRI",
-  AUTHORIZED: "Autorizada",
-  RETURNED: "Devuelta",
-  NOT_AUTHORIZED: "No autorizada",
-} as const satisfies Record<BillingStatus, string>;
-
+// Wave Billing (CRM-31): forma de pago del SRI.
 // Tipo de identificación del comprador en Billing (tabla 6 del SRI).
 export const TIPO_IDENTIFICACION = { "04": "RUC", "05": "Cédula", "06": "Pasaporte" } as const satisfies Record<DocumentCode, string>;
 

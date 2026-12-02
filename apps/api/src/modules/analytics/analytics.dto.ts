@@ -1,6 +1,7 @@
 import { Transform } from "class-transformer";
-import { DEAL_CHANNELS, DEAL_PRIORITIES, type DealChannel, type DealPriority } from "@wave/shared";
+import { DEAL_CHANNELS, DEAL_PRIORITIES, DEAL_STATUSES, type DealChannel, type DealPriority, type DealStatus } from "@wave/shared";
 import {
+  IsIn,
   IsInt,
   IsNumber,
   IsOptional,
@@ -24,6 +25,14 @@ export class AnalyticsQueryDto {
   @IsOptional() @IsString() pipelineId?: string;
   @IsOptional() @Matches(new RegExp(`^(${DEAL_CHANNELS.join("|")})$`)) channel?: DealChannel;
   @IsOptional() @Matches(new RegExp(`^(${DEAL_PRIORITIES.join("|")})$`)) priority?: DealPriority;
+}
+
+// CRM-34: los reportes solo filtran por periodo, vendedor y estado; el periodo es obligatorio para que el archivo lo declare.
+export class ReportQueryDto {
+  @Matches(/^\d{4}-\d{2}-\d{2}$/) from!: string;
+  @Matches(/^\d{4}-\d{2}-\d{2}$/) to!: string;
+  @IsOptional() @IsString() ownerId?: string;
+  @IsOptional() @IsIn(DEAL_STATUSES) status?: DealStatus;
 }
 
 export class GoalQueryDto {
