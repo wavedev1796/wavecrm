@@ -61,10 +61,28 @@ Que un `VENDEDOR` solo vea y gestione lo suyo, y que no pueda cerrar un negocio 
 - Integración: 74/74 en PostgreSQL local y 74/74 en Neon `pruebas`. Incluye permisos, 409, aprobar, observar, invalidar y cierre por ADMIN.
 - Navegador (base local, cuentas del seed, sin correos): negocio ajeno 404; filtros y badges; «Ganar» bloqueado; observar con motivo, reenviar, aprobar y ganar; timeline completo.
 - `migrate deploy` en `pruebas` (2026-12-02) y `development` (2026-12-03).
-- E2E `pipeline.spec.ts` (contra `pruebas`): no valida este ticket. De 6, pasó 1, fallaron 3, una se cortó por tiempo y otra no llegó a correr. Los 3 fallos esperan controles anteriores de la interfaz («Monto (USD)», «Nombre de etapa», «Agregar producto» fuera de su diálogo). Los datos de la corrida se borraron.
+- E2E `pipeline.spec.ts` al cerrar (2026-12-02): no validaba este ticket, porque buscaba controles anteriores de la interfaz. Se puso al día el 2026-12-03 (bloque de abajo).
+
+## E2E de pipeline al día (2026-12-03)
+
+### Implementación
+
+- `test/e2e/pipeline.spec.ts`: monto estimado con coma, canal obligatorio, pestañas y diálogos de la ficha, menú de acciones y modal de confirmación en todo movimiento (P7).
+- Reglas de CRM-105: un VENDEDOR no puede elegir a otro responsable, ve el historial de lo suyo y, tras la aceptación, «Ganar» queda deshabilitado hasta que un ADMIN pulsa «Correcto, aprobar» (casos 3 y 5).
+- Un VENDEDOR no arrastra un perdido (P11): el caso 6 lo comprueba y lo enmienda con el selector.
+
+### Decisiones
+
+- **Coordinación con CRM-104.** El API cachea pipelines y responsables 5 minutos. El spec los crea directo en la base, así que guarda después el pipeline por el API para invalidar esa caché (`refreshCatalog`).
+- Los diálogos se abren con reintento: en `next dev`, un clic anterior a la hidratación se pierde.
+- Solo cambió el spec; los fallos eran de expectativas viejas, no de la aplicación.
+
+### Validación
+
+- `pnpm exec dotenv -e .env.test.local -- playwright test test/e2e/pipeline.spec.ts` contra `pruebas`: 6/6 (6,7 min). Con la red inestable, los intentos anteriores fallaron por conexión con Neon.
+- `pruebas` sin restos, comprobado después de la corrida. La corrida cortada del 2026-12-02 había dejado 3 pipelines y 13 negocios ficticios, que se borraron el 2026-12-03; la nota anterior los daba por borrados antes de tiempo.
 
 ## Pendientes
 
 - Aplicar la migración en producción con el despliegue.
-- Actualizar `test/e2e/pipeline.spec.ts` a la interfaz actual y añadirle la aprobación.
 - Siguen sin restricción por rol, fuera del alcance: crear, editar y borrar pipelines y etapas; editar y borrar contactos y empresas.

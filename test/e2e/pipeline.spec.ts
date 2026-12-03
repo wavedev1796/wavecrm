@@ -1,6 +1,6 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Browser, type Locator, type Page } from "@playwright/test";
 import { prisma } from "@wave/database";
-import { cedulaDePrueba, createUser, login, rucDePrueba } from "./datos";
+import { cedulaDePrueba, createUser, login, PASSWORD, rucDePrueba } from "./datos";
 
 let seller: Awaited<ReturnType<typeof createUser>>;
 let owner: Awaited<ReturnType<typeof createUser>>;
@@ -12,7 +12,68 @@ let pipelineId: string;
 let companyId: string;
 let initialId: string;
 let proposalId: string;
-test.beforeAll(async () => {
+let adminToken: string;
+
+const API = "http://localhost:4000/api/v1";
+
+test.describe.configure({ timeout: 240_000 });
+
+/** Abre un diálogo; reintenta porque un clic anterior a la hidratación se pierde. */
+const openDialog = (button: Locator, dialog: Locator) =>
+  expect(async () => {
+    if (!(await dialog.isVisible())) await button.click();
+    await expect(dialog).toBeVisible({ timeout: 2_000 });
+  }).toPass();
+
+/** El API cachea pipelines y responsables 5 minutos (CRM-104): lo creado directo en la base se ve tras una escritura por el API. */
+async function refreshCatalog(request: APIRequestContext, id: string) {
+  const { name } = await prisma.pipeline.findUniqueOrThrow({ where: { id } });
+  const saved = await request.patch(`${API}/pipelines/${id}`, {
+    headers: { Authorization: "Bearer " + adminToken },
+    data: { name },
+  });
+  expect(saved.ok()).toBe(true);
+}
+
+const openTab = (page: Page, name: string) =>
+  expect(async () => {
+    const tab = page.getByRole("tab", { name });
+    await tab.click();
+    await expect(tab).toHaveAttribute("aria-selected", "true", { timeout: 1_000 });
+  }).toPass();
+
+/** Ganar, Perder y Reversar están en el menú desplegable de la ficha. */
+async function dealAction(page: Page, name: string) {
+  const menu = page.locator("details.deal-action-menu");
+  if (!(await menu.evaluate((element: HTMLDetailsElement) => element.open))) await menu.locator("summary").click();
+  return menu.getByRole("button", { name, exact: true });
+}
+
+/** CRM-105: aceptar deja pedida la aprobación; el VENDEDOR no gana hasta que un ADMIN responde «Correcto». */
+async function acceptWithApproval(page: Page, browser: Browser, dealId: string, evidence: string) {
+  const dialog = page.getByRole("dialog", { name: /^Aceptación de COT-/ });
+  await openDialog(page.getByRole("button", { name: "Registrar aceptación" }), dialog);
+  await dialog.getByLabel("Evidencia de aceptación").fill(evidence);
+  await dialog.getByRole("button", { name: "Marcar aceptada" }).click();
+  await expect(page.locator(".deal-profile")).toContainText("Pendiente de aprobación");
+  await expect(await dealAction(page, "Ganar")).toBeDisabled();
+
+  const adminPage = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  await login(adminPage, admin.email);
+  await expect(adminPage).toHaveURL(/\/dashboard$/);
+  await adminPage.goto("/pipeline/" + dealId);
+  await openTab(adminPage, "Productos y propuestas");
+  const approve = adminPage.getByRole("dialog", { name: /^Aprobar el cierre de COT-/ });
+  await openDialog(adminPage.getByRole("button", { name: "Correcto, aprobar" }).first(), approve);
+  await approve.getByRole("button", { name: "Correcto, aprobar" }).click();
+  await expect(adminPage.getByText("Cierre aprobado.")).toBeVisible();
+  await adminPage.close();
+
+  await page.reload();
+  await expect(await dealAction(page, "Ganar")).toBeEnabled();
+}
+
+test.beforeAll(async ({ request }) => {
   seller = await createUser({ name: "Vendedor Kanban" });
   owner = await createUser({ name: "Responsable Kanban" });
   admin = await createUser({ name: "Admin Kanban", role: "ADMIN" });
@@ -52,6 +113,10 @@ test.beforeAll(async () => {
   pipelineId = pipeline.id;
   initialId = pipeline.stages.find((s) => s.name === "Inicial")!.id;
   proposalId = pipeline.stages.find((s) => s.name === "Propuesta")!.id;
+  // Una sola sesión por API: el login admite 5 intentos por minuto.
+  const session = await request.post(API + "/auth/login", { data: { email: admin.email, password: PASSWORD } });
+  adminToken = (await session.json()).accessToken;
+  await refreshCatalog(request, pipelineId);
 });
 test.afterAll(async () => {
   for (const id of [pipelineId, gatedPipelineId, journeyPipelineId].filter(Boolean)) {
@@ -76,18 +141,20 @@ test("crea, mueve, edita y elimina un negocio real con controles Wave en escrito
   await login(page, seller.email);
   await expect(page).toHaveURL(/\/dashboard$/);
   await page.goto("/pipeline?pipelineId=" + pipelineId);
-  await page
-    .getByRole("button", { name: "Nuevo negocio", exact: true })
-    .click();
   const modal = page.getByRole("dialog", { name: "Crear nuevo negocio" });
+  await openDialog(page.getByRole("button", { name: "Nuevo negocio", exact: true }), modal);
   await modal
     .getByRole("button", { name: "Crear negocio", exact: true })
     .click();
   await expect(modal.getByText(/Ingresa el nombre del negocio/)).toBeVisible();
   await modal.getByLabel("Nombre del negocio").fill("Oportunidad Kanban");
-  await modal.getByLabel("Monto (USD)").fill("520.25");
+  await modal.getByLabel("Monto estimado (USD)").fill("520,25");
   await modal.getByLabel("Empresa", { exact: true }).selectOption(companyId);
-  await modal.getByLabel("Responsable", { exact: true }).selectOption(owner.id);
+  await modal.getByLabel("Canal de contacto").selectOption("PHONE");
+  // CRM-105: un VENDEDOR solo se asigna negocios a sí mismo.
+  const responsible = modal.getByLabel("Responsable", { exact: true });
+  await expect(responsible.locator(`option[value="${owner.id}"]`)).toHaveCount(0);
+  await responsible.selectOption(seller.id);
   await modal.getByLabel("Fecha estimada de cierre").fill("2026-10-22");
   for (const label of [
     "Pipeline",
@@ -113,13 +180,16 @@ test("crea, mueve, edita y elimina un negocio real con controles Wave en escrito
   await expect(card).toBeVisible();
   await expect(card).toContainText("520,25");
   await expect(card).toContainText("22 oct");
-  await expect(card).toContainText(owner.name);
+  await expect(card).toContainText(seller.name);
   const saved = await prisma.deal.findFirstOrThrow({
     where: { pipelineId, title: "Oportunidad Kanban" },
   });
   expect(saved.stageId).toBe(initialId);
-  // Sin requisitos en la etapa, el modal de transición no pide nada y mueve directo.
+  // Sin requisitos en la etapa, el modal solo pide confirmar (P7: todo movimiento admite una observación).
+  const move = page.getByRole("dialog", { name: "Cambiar de etapa" });
   await card.getByLabel("Mover Oportunidad Kanban de etapa").selectOption(proposalId);
+  await move.getByRole("button", { name: "Guardar y continuar" }).click();
+  await expect(move).not.toBeVisible();
   await expect(
     page.getByRole("region", { name: "Etapa Propuesta" }).getByRole("article"),
   ).toBeVisible();
@@ -132,8 +202,7 @@ test("crea, mueve, edita y elimina un negocio real con controles Wave en escrito
     .toBe(proposalId);
   await card.getByRole("button", { name: "Historial", exact: true }).click();
   const history = page.getByRole("dialog", { name: "Historial del negocio" });
-  // CRM-25: el negocio quedó a cargo de otro responsable; el VENDEDOR ve la tarjeta, pero no su historial.
-  await expect(history).toContainText("No tienes acceso al historial de este registro.");
+  await expect(history).toContainText("Inicial → Propuesta");
   expect(
     await prisma.dealStageHistory.count({ where: { dealId: saved.id, fromStageId: initialId, toStageId: proposalId } }),
   ).toBe(1);
@@ -147,7 +216,7 @@ test("crea, mueve, edita y elimina un negocio real con controles Wave en escrito
     name: "Editar negocio",
     exact: true,
   });
-  await edit.getByLabel("Monto (USD)").fill("600.75");
+  await edit.getByLabel("Monto estimado (USD)").fill("600,75");
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(
     edit.getByRole("button", { name: "Guardar cambios" }),
@@ -192,8 +261,8 @@ test("configura una etapa desde el tablero con los mismos selectores", async ({
   await login(page, seller.email);
   await expect(page).toHaveURL(/\/dashboard$/);
   await page.goto("/pipeline?pipelineId=" + pipelineId);
-  await page.getByRole("button", { name: "Configurar pipeline" }).click();
   const modal = page.getByRole("dialog", { name: "Configurar pipeline" });
+  await openDialog(page.getByRole("button", { name: "Configurar pipeline" }), modal);
   await modal.getByLabel("Nombre de etapa").fill("Seguimiento");
   await modal.getByLabel("Probabilidad (%)").fill("55");
   await modal.getByLabel("Color", { exact: true }).selectOption("#6F9FD8");
@@ -216,8 +285,11 @@ test("la ficha arma productos, registra y acepta la propuesta, gana, y solo un A
   await expect(page).toHaveURL(/\/dashboard$/);
   await page.goto("/pipeline/" + deal.id);
   await expect(page.getByRole("heading", { name: "Ficha Kanban" })).toBeVisible();
-  await page.getByRole("button", { name: "Agregar producto" }).click();
-  await page.getByRole("button", { name: "Agregar producto" }).click();
+  await openTab(page, "Productos y propuestas");
+  const lines = page.getByRole("dialog", { name: "Editar productos del negocio" });
+  await openDialog(page.getByRole("button", { name: "Editar líneas" }), lines);
+  await lines.getByRole("button", { name: "Agregar producto" }).click();
+  await lines.getByRole("button", { name: "Agregar producto" }).click();
   await page.getByLabel("Descripción del producto 1").fill("Paquete de chocolates");
   await page.getByLabel("Cantidad del producto 1").fill("2");
   await page.getByLabel("Precio unitario del producto 1").fill("10");
@@ -231,6 +303,7 @@ test("la ficha arma productos, registra y acepta la propuesta, gana, y solo un A
   await expect(page.getByTestId("deal-total")).toContainText("132,00");
   await expect(page.locator(".deal-profile")).toContainText("120,00");
   // P14: la ficha abre el mismo diálogo de la agenda, ya vinculado al negocio.
+  await openTab(page, "Actividad");
   await page.getByRole("button", { name: "Registrar actividad" }).click();
   const activityDialog = page.getByRole("dialog", { name: "Registrar actividad" });
   await activityDialog.getByLabel("Tipo de actividad").selectOption("CALL");
@@ -243,21 +316,22 @@ test("la ficha arma productos, registra y acepta la propuesta, gana, y solo un A
   await expect(timeline).toContainText(seller.name);
 
   // Ganar sin propuesta aceptada: el modal lo explica y manda a la ficha.
-  await page.getByRole("button", { name: "Ganar", exact: true }).click();
+  await (await dealAction(page, "Ganar")).click();
   const blocked = page.getByRole("dialog", { name: "Ganar negocio" });
   await expect(blocked).toContainText("Registra la aceptación de la propuesta con su evidencia.");
   await blocked.getByRole("button", { name: "Cancelar" }).click();
 
   const nextMonth = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);
-  await page.getByLabel("Vigente hasta").fill(nextMonth);
-  await page.getByRole("button", { name: "Registrar propuesta" }).click();
-  await expect(page.getByText("Propuesta registrada.")).toBeVisible();
-  await page.getByLabel("Evidencia de aceptación").fill("Orden de compra 55 por correo");
-  await page.getByRole("button", { name: "Marcar aceptada" }).click();
-  await expect(page.getByRole("row", { name: /COT-\d{6}.*Aceptada/ })).toBeVisible();
+  await openTab(page, "Productos y propuestas");
+  const review = page.getByRole("dialog", { name: "Revisar cotización" });
+  await openDialog(page.getByRole("button", { name: "Preparar cotización" }), review);
+  await review.getByLabel("Vigente hasta").fill(nextMonth);
+  await review.getByRole("button", { name: "Registrar como enviada" }).click();
+  await expect(page.getByText("Registro guardado.")).toBeVisible();
+  await acceptWithApproval(page, browser, deal.id, "Orden de compra 55 por correo");
   await page.screenshot({ path: "test-results/deal-detail-desktop.png", fullPage: true });
 
-  await page.getByRole("button", { name: "Ganar", exact: true }).click();
+  await (await dealAction(page, "Ganar")).click();
   const win = page.getByRole("dialog", { name: "Ganar negocio" });
   await expect(win.getByLabel("Fecha real de cierre")).toBeVisible();
   // P4 y P8 (2026-11-13): viabilidad con evidencia y, al final, «¿Se comprobó el pago?». Con «No» no se gana.
@@ -276,26 +350,28 @@ test("la ficha arma productos, registra y acepta la propuesta, gana, y solo un A
   await login(adminPage, admin.email);
   await expect(adminPage).toHaveURL(/\/dashboard$/);
   await adminPage.goto("/pipeline/" + deal.id);
-  await adminPage.getByRole("button", { name: "Reversar", exact: true }).click();
+  await (await dealAction(adminPage, "Reversar")).click();
   const reopen = adminPage.getByRole("dialog", { name: "Reversar negocio" });
   await reopen.getByLabel("Motivo del cambio").fill("El cliente anuló la orden");
   await reopen.getByRole("button", { name: "Guardar y continuar" }).click();
-  await expect(adminPage.getByRole("button", { name: "Perder", exact: true })).toBeVisible();
-  await expect(adminPage.getByText("Motivo: El cliente anuló la orden").first()).toBeVisible();
+  await expect(await dealAction(adminPage, "Perder")).toBeVisible();
+  await openTab(adminPage, "Actividad");
+  await expect(adminPage.locator(".deal-timeline").getByText("Motivo: El cliente anuló la orden").first()).toBeVisible();
   expect(await prisma.quote.count({ where: { dealId: deal.id } })).toBe(1);
-  await adminPage.getByRole("button", { name: "Perder", exact: true }).click();
+  await (await dealAction(adminPage, "Perder")).click();
   const lose = adminPage.getByRole("dialog", { name: "Perder negocio" });
   await lose.getByLabel("Motivo de la pérdida").selectOption("NEGOTIATION");
   await lose.getByRole("button", { name: "Guardar y continuar" }).click();
+  await expect(adminPage.locator(".deal-timeline").getByText("Perdido · Problemas de negociación").first()).toBeVisible();
+  await openTab(adminPage, "Resumen");
   await expect(adminPage.getByText("Perdido el")).toBeVisible();
-  await expect(adminPage.getByText("Perdido · Problemas de negociación")).toBeVisible();
   await adminPage.setViewportSize({ width: 390, height: 844 });
   await adminPage.screenshot({ path: "test-results/deal-detail-mobile.png", fullPage: true });
   expect(await adminPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await adminPage.close();
 });
 
-test("el tablero pide los requisitos en el modal, pagina las columnas y pierde en su columna", async ({ page }) => {
+test("el tablero pide los requisitos en el modal, pagina las columnas y pierde en su columna", async ({ page, request }) => {
   const pipeline = await prisma.pipeline.create({
     data: {
       name: "Requisitos Kanban " + Date.now(),
@@ -310,6 +386,7 @@ test("el tablero pide los requisitos en el modal, pagina las columnas y pierde e
     include: { stages: true },
   });
   gatedPipelineId = pipeline.id;
+  await refreshCatalog(request, gatedPipelineId);
   const [contacted, negotiation] = [...pipeline.stages].sort((a, b) => a.position - b.position);
   for (let index = 1; index <= 12; index++)
     await prisma.deal.create({
@@ -384,7 +461,7 @@ test("el tablero pide los requisitos en el modal, pagina las columnas y pierde e
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
-test("recorrido del tester con un negocio nuevo: Contactado → Negociación → Propuesta → Ganado, sin errores", async ({ page }) => {
+test("recorrido del tester con un negocio nuevo: Contactado → Negociación → Propuesta → Ganado, sin errores", async ({ page, browser, request }) => {
   test.setTimeout(300_000);
   const pipeline = await prisma.pipeline.create({
     data: {
@@ -400,6 +477,7 @@ test("recorrido del tester con un negocio nuevo: Contactado → Negociación →
     },
   });
   journeyPipelineId = pipeline.id;
+  await refreshCatalog(request, journeyPipelineId);
   const failures: string[] = [];
   page.on("response", (response) => {
     if (response.status() >= 500) failures.push(response.status() + " " + response.url());
@@ -426,7 +504,8 @@ test("recorrido del tester con un negocio nuevo: Contactado → Negociación →
   await column("Contactado").getByRole("button", { name: "Crear negocio" }).click();
   const form = page.getByRole("dialog", { name: "Crear nuevo negocio" });
   await form.getByLabel("Nombre del negocio").fill(title);
-  await form.getByLabel("Monto (USD)").fill("500");
+  await form.getByLabel("Monto estimado (USD)").fill("500");
+  await form.getByLabel("Canal de contacto").selectOption("PHONE");
   await form.getByLabel("Contacto", { exact: true }).selectOption(contactId);
   await form.getByLabel("Responsable", { exact: true }).selectOption(seller.id);
   await timed("alta", async () => {
@@ -466,7 +545,10 @@ test("recorrido del tester con un negocio nuevo: Contactado → Negociación →
   const saved = await prisma.deal.findUniqueOrThrow({ where: { id: deal.id }, include: { stage: true } });
   expect([saved.stage.name, saved.solution, saved.budget?.toString()]).toEqual(["Negociación", "CRM Wave plan anual", "6000"]);
 
-  await page.getByRole("button", { name: "Agregar producto" }).click();
+  await openTab(page, "Productos y propuestas");
+  const lines = page.getByRole("dialog", { name: "Editar productos del negocio" });
+  await openDialog(page.getByRole("button", { name: "Editar líneas" }), lines);
+  await lines.getByRole("button", { name: "Agregar producto" }).click();
   await page.getByLabel("Descripción del producto 1").fill("Licencia anual");
   await page.getByLabel("Cantidad del producto 1").fill("1");
   await page.getByLabel("Precio unitario del producto 1").fill("5000");
@@ -493,13 +575,14 @@ test("recorrido del tester con un negocio nuevo: Contactado → Negociación →
     await expect(page.getByRole("heading", { name: title })).toBeVisible();
   });
   const [quote] = await prisma.quote.findMany({ where: { dealId: deal.id } });
+  await openTab(page, "Productos y propuestas");
   await page.getByText("Productos de " + quote!.number).click();
-  await expect(page.getByText("1 × Licencia anual")).toBeVisible();
-  await expect(page.getByText(new RegExp(`Propuesta ${quote!.number} enviada`))).toBeVisible();
-  await page.getByLabel("Evidencia de aceptación").fill("Orden de compra 77 por correo");
-  await page.getByRole("button", { name: "Marcar aceptada" }).click();
-  await expect(page.getByText(`Propuesta ${quote!.number} aceptada`)).toBeVisible();
-  await page.getByRole("button", { name: "Ganar", exact: true }).click();
+  await expect(page.locator(".quote-history-lines").getByText("1 × Licencia anual")).toBeVisible();
+  await acceptWithApproval(page, browser, deal.id, "Orden de compra 77 por correo");
+  await openTab(page, "Actividad");
+  await expect(page.locator(".deal-timeline").getByText(`Propuesta ${quote!.number} aceptada`).first()).toBeVisible();
+  await openTab(page, "Resumen");
+  await (await dealAction(page, "Ganar")).click();
   await timed("ganar", async () => {
     const win = page.getByRole("dialog", { name: "Ganar negocio" });
     await win.getByLabel("¿El negocio es viable?").selectOption("yes");
@@ -541,9 +624,9 @@ test("perdido con seguimiento → rechazado → la papelera elimina dos a la vez
   expect([followUp.subject, followUp.status, followUp.contactId]).toEqual(["Retomar en temporada", "PENDING", contactId]);
 
   // Un vendedor pasa el perdido a Rechazado: el seguimiento queda cancelado.
-  // La zona queda tras el scroll horizontal: se muestra antes de arrastrar, o el scroll a mitad del arrastre toma el enlace.
-  await trashZone.scrollIntoViewIfNeeded();
-  await lostColumn.getByRole("article", { name: "Negocio " + titles[0] }).dragTo(trashZone);
+  // P11: un perdido no se arrastra si no eres ADMIN; desde el selector solo se puede enmendar.
+  await expect(lostColumn.getByRole("article", { name: "Negocio " + titles[0] })).toHaveAttribute("draggable", "false");
+  await page.getByLabel("Mover " + titles[0] + " de etapa").selectOption({ label: "Rechazado" });
   await expect(gate).toContainText("Se invalidará el proceso");
   await gate.getByLabel("Motivo del rechazo").selectOption("DO_NOT_CONTACT");
   await gate.getByRole("button", { name: "Guardar y continuar" }).click();
