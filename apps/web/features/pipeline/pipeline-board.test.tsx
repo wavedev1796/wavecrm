@@ -282,7 +282,7 @@ test("ver más pide la página siguiente de la columna, la añade y se reinicia 
   const data = board({ stages: [{ ...stages[0]!, count: 12 }, stages[1]!] });
   const { rerender } = view(data);
   await user.click(screen.getByRole("button", { name: "Ver más (quedan 11)" }));
-  expect(loadColumnAction).toHaveBeenCalledWith("p1", "s1", 2, { channel: "", priority: "" });
+  expect(loadColumnAction).toHaveBeenCalledWith("p1", "s1", 2, { channel: "", priority: "", approval: "" });
   expect(await screen.findByRole("article", { name: "Negocio Otra cuenta" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Ver más (quedan 10)" })).toBeInTheDocument();
 
@@ -393,4 +393,19 @@ test("P11: un VENDEDOR no edita, borra ni reversa un cerrado; de un perdido solo
   const adminWon = screen.getByRole("article", { name: "Negocio Ganado Sur" });
   expect(within(adminWon).getByRole("combobox", { name: /Mover Ganado Sur/ })).toBeEnabled();
   expect(within(adminWon).getByRole("button", { name: "Editar" })).toBeInTheDocument();
+});
+
+test("CRM-105: la tarjeta muestra su aprobación y el filtro viaja en la URL con los demás", async () => {
+  const user = userEvent.setup();
+  const waiting = { ...deal, approvalStatus: "PENDING_APPROVAL" as const };
+  render(
+    <PipelineBoard
+      {...board({ stages: [{ ...stages[0]!, deals: [waiting] }, stages[1]!] })}
+      {...props}
+      filters={{ channel: "WEB", priority: "", approval: "" }}
+    />,
+  );
+  expect(within(screen.getByRole("article", { name: "Negocio Cuenta Andina" })).getByText("Pendiente de aprobación")).toBeInTheDocument();
+  await user.selectOptions(screen.getByLabelText("Aprobación"), "Cierre observado");
+  expect(router.push).toHaveBeenCalledWith("/pipeline?pipelineId=p1&channel=WEB&approval=REJECTED");
 });

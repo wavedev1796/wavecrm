@@ -18,7 +18,9 @@ import {
   addPaymentAction,
   deletePaymentAction,
   acceptQuoteAction,
+  decideWinAction,
   rejectQuoteAction,
+  requestWinApprovalAction,
 } from "./actions";
 import { emptyDeal } from "./types";
 vi.mock("@/lib/authenticated-api", () => ({
@@ -52,6 +54,7 @@ const form = (extra: Record<string, string> = {}) => {
     stageId: "s1",
     contactId: "c1",
     expectedClose: "2026-10-22",
+    channel: "PHONE",
     ...extra,
   }))
     result.set(key, value);
@@ -605,4 +608,20 @@ test("P1: los días sin actividad de la etapa van como entero o null", async () 
   expect((await configurePipelineAction("updateStage", "s1", stage("400"))).error).toMatch(/entre 1 y 365/);
   expect((await configurePipelineAction("updateStage", "s1", stage("2,5"))).error).toMatch(/entre 1 y 365/);
   expect(api).toHaveBeenCalledTimes(2);
+});
+
+test("CRM-105: pedir, aprobar con nota opcional y observar con motivo obligatorio", async () => {
+  api.mockImplementation(async () => Response.json({ id: "d1" }));
+  expect((await decideWinAction("d1", "q1", "reject", fields({ approvalNote: " " }))).error).toBe(
+    "Cuenta el motivo de la observación (entre 2 y 500 caracteres).",
+  );
+  expect(api).not.toHaveBeenCalled();
+  await requestWinApprovalAction("d1", "q1");
+  await decideWinAction("d1", "q1", "approve", fields({ approvalNote: "" }));
+  await decideWinAction("d1", "q1", "reject", fields({ approvalNote: "Falta el RUC" }));
+  expect(calls()).toEqual([
+    ["/deals/d1/quotes/q1/approval", "POST", undefined],
+    ["/deals/d1/quotes/q1/approval/approve", "POST", {}],
+    ["/deals/d1/quotes/q1/approval/reject", "POST", { reason: "Falta el RUC" }],
+  ]);
 });

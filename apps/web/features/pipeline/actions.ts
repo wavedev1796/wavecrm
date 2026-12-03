@@ -15,6 +15,8 @@ import type { ActivityResult } from "../actividades/activity-dialog";
 import { ecuadorIso } from "../actividades/dates";
 import {
   emptyDeal,
+  NO_FILTERS,
+  type BoardFilters,
   type Deal,
   type DealFormState,
   type DealValues,
@@ -306,10 +308,11 @@ export async function completeTransitionAction(
 }
 
 /** "Ver más": la página siguiente de una columna del tablero. */
-export async function loadColumnAction(pipelineId: string, column: string, page: number, filters: { channel: string; priority: string } = { channel: "", priority: "" }) {
+export async function loadColumnAction(pipelineId: string, column: string, page: number, filters: BoardFilters = NO_FILTERS) {
   const query = new URLSearchParams({ pipelineId, column, page: String(page) });
   if (filters.channel) query.set("channel", filters.channel);
   if (filters.priority) query.set("priority", filters.priority);
+  if (filters.approval) query.set("approval", filters.approval);
   return request("/deals/board?" + query.toString(), "GET") as Promise<{
     error?: string;
     data?: { deals: Deal[] };
@@ -400,6 +403,20 @@ export async function rejectQuoteAction(dealId: string, quoteId: string, form: F
     rejectedAt: utcDay(rejectedAt),
     rejectionNote,
   });
+}
+/** CRM-105: pedir (o volver a pedir) el visto bueno del ADMIN sobre la cotización aceptada. */
+export async function requestWinApprovalAction(dealId: string, quoteId: string) {
+  return request(dealPath(dealId, "/quotes/" + encodeURIComponent(quoteId) + "/approval"), "POST");
+}
+/** CRM-105: un ADMIN aprueba (nota opcional) u observa (motivo obligatorio) el cierre. */
+export async function decideWinAction(dealId: string, quoteId: string, decision: "approve" | "reject", form: FormData) {
+  const text = formText(form, "approvalNote");
+  if (decision === "reject" && !between(text, 2, 500)) return { error: NEGOCIO.aprobacion.errorMotivo };
+  return request(
+    dealPath(dealId, "/quotes/" + encodeURIComponent(quoteId) + "/approval/" + decision),
+    "POST",
+    decision === "reject" ? { reason: text } : { note: text || undefined },
+  );
 }
 /**
  * Actividad desde la ficha (P14, 2026-11-11): el mismo formulario de la agenda (responsable, vencimiento con hora y

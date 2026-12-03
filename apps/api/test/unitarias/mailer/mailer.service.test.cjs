@@ -153,6 +153,11 @@ test("CRM-26: el aviso de mención enlaza a la ficha, escapa el HTML y no lleva 
   assert.equal(message.subject, "Ana escribió una nota en el negocio «Licencias»");
   assert.match(message.text, /https:\/\/crm\.example\/pipeline\/d1/);
   assert.match(message.html, /eres responsable de este registro/);
+  // CRM-105: el aviso de aprobación pendiente enlaza a la ficha del negocio.
+  await mailer.sendWinApprovalRequest({ email: "adm@empresa.ec", name: "Adm" }, "Ana", "Licencias <x>", "COT-000007", "/pipeline/d1");
+  assert.equal(message.subject, "Aprobación pendiente: Licencias <x>");
+  assert.match(message.text, /https:\/\/crm\.example\/pipeline\/d1/);
+  assert.match(message.html, /«Licencias &lt;x&gt;» \(cotización COT-000007\)/);
 });
 
 test("el puerto 587 por defecto no usa TLS directo y un fallo de envío responde 503", async (t) => {

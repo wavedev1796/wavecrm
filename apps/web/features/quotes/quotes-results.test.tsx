@@ -60,3 +60,13 @@ test("sin resultados, error del API y resumen", async () => {
   expect(screen.getByRole("alert")).toHaveTextContent("No se pudieron cargar las cotizaciones");
   expect(await QuotesSummary({ query: "q" })).toBe("Sin datos");
 });
+
+test("CRM-105: la aceptada de un negocio abierto muestra su aprobación; ya cerrado, no", async () => {
+  responde(lista([
+    row({ status: "ACCEPTED", approvalStatus: "PENDING_APPROVAL" }),
+    row({ id: "q2", status: "ACCEPTED", approvalStatus: "APPROVED" }, { status: "WON" }),
+  ]));
+  render(await QuotesResults({ query: "x", params: {} }));
+  expect(screen.getByText("Pendiente de aprobación")).toBeInTheDocument();
+  expect(screen.queryByText("Cierre aprobado")).toBeNull();
+});

@@ -101,6 +101,19 @@ export class MailerService {
     });
   }
 
+  /** CRM-105: una cotización aceptada espera el visto bueno del ADMIN para cerrar el negocio como ganado. */
+  sendWinApprovalRequest(recipient: Recipient, seller: string, deal: string, quoteNumber: string, path: string) {
+    return this.send(recipient, {
+      path,
+      subject: `Aprobación pendiente: ${deal}`,
+      heading: "Un cierre espera tu aprobación",
+      intro: `${seller} pide tu aprobación para cerrar como ganado el negocio «${deal}» (cotización ${quoteNumber}).`,
+      action: "Revisar el negocio",
+      expiry: "El negocio no se puede ganar hasta que un administrador lo apruebe.",
+      footer: "Recibes este aviso porque eres administrador de Wave CRM.",
+    });
+  }
+
   private async send(recipient: Recipient, message: Message, token?: string) {
     const appUrl =
       this.config.get<string>("APP_URL") ?? "http://localhost:3000";

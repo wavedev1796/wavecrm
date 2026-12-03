@@ -128,11 +128,20 @@ export function TransitionDialog({ deal, to, targetName, contacts, users, onCanc
       {texto.cancelar}
     </Button>
   );
-  if (!preview)
+  // CRM-105: sin la aprobación del ADMIN no hay nada que confirmar; se pide desde la ficha.
+  if (!preview || preview.blocked)
     return (
       <div className="deal-inspector transition-dialog">
         <h2>{texto.titulo}</h2>
-        {error ? <Alert tone="error">{error}</Alert> : <output>{texto.revisando}</output>}
+        {preview?.blocked ? (
+          <Alert tone="error">
+            {preview.blocked} <Link href={href}>{texto.abrirFicha}</Link>
+          </Alert>
+        ) : error ? (
+          <Alert tone="error">{error}</Alert>
+        ) : (
+          <output>{texto.revisando}</output>
+        )}
         <div className="deal-confirm-actions">{cancel}</div>
       </div>
     );

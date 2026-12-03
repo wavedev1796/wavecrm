@@ -7,6 +7,8 @@ export const LISTADO_COTIZACIONES = {
   buscar: { etiqueta: "Buscar cotización", placeholder: "Número, negocio o cliente" },
   estado: "Filtrar por estado",
   todosLosEstados: "Todos los estados",
+  aprobacion: "Filtrar por aprobación de cierre",
+  todasLasAprobaciones: "Todas las aprobaciones",
   columnas: ["Cotización", "Cliente", "Estado", "Enviada", "Válida hasta", "Total", "Acciones"],
   cargando: "Cargando cotizaciones",
   errorCarga: "No se pudieron cargar las cotizaciones. Inténtalo de nuevo.",

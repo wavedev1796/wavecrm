@@ -217,3 +217,13 @@ test("P9: el motivo de pérdida muestra primero los cinco más probables y el re
   const grupo = within(motivo).getByRole("group", { name: "Otros motivos" });
   expect(within(grupo).getAllByRole("option")).toHaveLength(4);
 });
+
+test("CRM-105: si el API bloquea el cierre por falta de aprobación, lo dice y no deja confirmar", async () => {
+  preview.mockResolvedValue({
+    data: { pending: [], quote: null, items: 2, blocked: "Requiere aprobación del administrador antes de cerrar como ganado." },
+  });
+  view("WON", "Ganado");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Requiere aprobación del administrador antes de cerrar como ganado.");
+  expect(screen.getByRole("link", { name: "Abrir la ficha" })).toHaveAttribute("href", "/pipeline/d1");
+  expect(screen.queryByRole("button", { name: "Guardar y continuar" })).toBeNull();
+});

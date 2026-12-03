@@ -16,16 +16,18 @@ import { FormDialog } from "@/components/form/form-dialog";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { Alert } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { formatDay, formatMoney } from "@/lib/format";
-import { CANAL_CONTACTO, ESTADO_NEGOCIO, PRIORIDAD_NEGOCIO } from "@/content/catalogos";
+import { APROBACION_CIERRE, CANAL_CONTACTO, ESTADO_NEGOCIO, PRIORIDAD_NEGOCIO } from "@/content/catalogos";
 import { PIPELINE, TABLERO } from "@/content/pipeline";
+import { APPROVAL_TONE } from "../quotes/quote-tone";
 import { deleteDealAction, loadColumnAction } from "./actions";
 import { DealForm } from "./deal-form";
 import { DealHistory } from "./deal-history";
 import { PipelineSettings } from "./pipeline-settings";
 import { TransitionDialog } from "./transition-dialog";
-import type { Board, Column, Deal, Option, Pipeline } from "./types";
+import { NO_FILTERS, type Board, type BoardFilters, type Column, type Deal, type Option, type Pipeline } from "./types";
 
 type Props = Board & {
   pipelines: Pipeline[];
@@ -34,7 +36,7 @@ type Props = Board & {
   users: Option[];
   /** P11: solo un ADMIN reversa, edita o borra un negocio cerrado y configura días y requisitos de las etapas. */
   isAdmin?: boolean;
-  filters?: { channel: string; priority: string };
+  filters?: BoardFilters;
 };
 type Editor =
   | { kind: "new"; stageId: string }
@@ -55,7 +57,7 @@ export function PipelineBoard({
   companies,
   users,
   isAdmin = false,
-  filters = { channel: "", priority: "" },
+  filters = NO_FILTERS,
 }: Readonly<Props>) {
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -77,7 +79,7 @@ export function PipelineBoard({
    * opción, el modal se abre en ese clic; con teclado o con la lista nativa (sin opciones en el DOM), en el change.
    */
   const optionPress = useRef(false);
-  useEffect(() => setMore({}), [stages, lost, filters.channel, filters.priority]);
+  useEffect(() => setMore({}), [stages, lost, filters.channel, filters.priority, filters.approval]);
   useEffect(() => {
     if (editor && !dialog.current?.open) dialog.current?.showModal();
   }, [editor]);
@@ -180,6 +182,7 @@ export function PipelineBoard({
         </span>
       </div>
       <div className="deal-card-tags">
+        {deal.approvalStatus && <Badge tone={APPROVAL_TONE[deal.approvalStatus]}>{APROBACION_CIERRE[deal.approvalStatus]}</Badge>}
         {deal.channel && <span className="deal-channel-tag">{CANAL_CONTACTO[deal.channel]}</span>}
         {deal.priority && <span className={"deal-priority-tag" + (deal.priority === "HIGH" ? " deal-priority-tag--high" : "")}>Prioridad {PRIORIDAD_NEGOCIO[deal.priority].toLowerCase()}</span>}
       </div>
@@ -279,11 +282,9 @@ export function PipelineBoard({
   };
   const title = editorTitles[editor?.kind ?? "delete"];
   const total = metrics.open.count + metrics.won.count + metrics.lost.count;
-  const setFilter = (key: "channel" | "priority", value: string) => {
+  const setFilter = (key: keyof BoardFilters, value: string) => {
     const query = new URLSearchParams({ pipelineId: pipeline.id });
-    const next = { ...filters, [key]: value };
-    if (next.channel) query.set("channel", next.channel);
-    if (next.priority) query.set("priority", next.priority);
+    for (const [name, chosen] of Object.entries({ ...filters, [key]: value })) if (chosen) query.set(name, chosen);
     router.push("/pipeline?" + query.toString());
   };
   return (
@@ -317,6 +318,11 @@ export function PipelineBoard({
           <Select id="filter-priority" value={filters.priority} onChange={(event) => setFilter("priority", event.target.value)}>
             <option value="">Todas las prioridades</option>
             {Object.entries(PRIORIDAD_NEGOCIO).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          </Select>
+          <label htmlFor="filter-approval">{TABLERO.aprobacion}</label>
+          <Select id="filter-approval" value={filters.approval} onChange={(event) => setFilter("approval", event.target.value)}>
+            <option value="">{TABLERO.todasLasAprobaciones}</option>
+            {Object.entries(APROBACION_CIERRE).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </Select>
         </div>
         <div className="pipeline-toolbar-actions">

@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { Prisma } from "@wave/database";
+import { ownerScope, type Actor } from "../pipeline/pipeline.service";
 import { PrismaService } from "../prisma/prisma.service";
 import {
   CreateCompanyDto,
@@ -16,7 +17,8 @@ const companyInclude = {
   _count: { select: { contacts: true } },
 } satisfies Prisma.CompanyInclude;
 
-const companyDetailInclude = {
+/** CRM-105: la ficha es de todos, pero un VENDEDOR ve en ella solo sus negocios. */
+const companyDetailInclude = (actor: Actor) => ({
   ...companyInclude,
   contacts: {
     select: {
@@ -31,6 +33,7 @@ const companyDetailInclude = {
     orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
   },
   deals: {
+    where: ownerScope(actor),
     select: {
       id: true,
       title: true,
@@ -56,7 +59,7 @@ const companyDetailInclude = {
     },
     orderBy: { updatedAt: "desc" },
   },
-} satisfies Prisma.CompanyInclude;
+}) satisfies Prisma.CompanyInclude;
 
 @Injectable()
 export class CompaniesService {
@@ -97,11 +100,11 @@ export class CompaniesService {
     };
   }
 
-  async findOne(id: string) {
+  async findOne(id: string, actor: Actor) {
     const [company, history] = await this.prisma.$transaction([
       this.prisma.company.findUnique({
         where: { id },
-        include: companyDetailInclude,
+        include: companyDetailInclude(actor),
       }),
       this.prisma.auditLog.findMany({
         where: { entityType: "Company", entityId: id },

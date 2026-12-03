@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ESTADO_COTIZACION } from "@/content/catalogos";
+import { APROBACION_CIERRE, ESTADO_COTIZACION } from "@/content/catalogos";
 import { COMUN } from "@/content/comun";
 import { LISTADO_COTIZACIONES as texto } from "@/content/cotizaciones";
 import { listQuery } from "@/lib/list-params";
@@ -15,15 +15,20 @@ import { QuotesResults, QuotesSummary } from "../../../../features/quotes/quotes
 // Los diálogos de aceptar y rechazar usan las clases del modal del negocio.
 import "../../../../styles/pipeline.css";
 
-type PageProps = Readonly<{ searchParams: Promise<{ search?: string; status?: string; page?: string }> }>;
+type PageProps = Readonly<{ searchParams: Promise<{ search?: string; status?: string; approval?: string; page?: string }> }>;
 const PAGE_SIZE = 10;
 const BASE = "/cotizaciones";
 
 /** Todas las versiones de cotización del alcance del usuario (ADMIN todas, VENDEDOR las de sus negocios). */
 export default async function QuotesPage({ searchParams }: PageProps) {
   const raw = await searchParams;
-  // Un estado desconocido se ignora: el API respondería 400.
-  const params = { search: raw.search, status: raw.status && Object.hasOwn(ESTADO_COTIZACION, raw.status) ? raw.status : undefined };
+  // Un estado o una aprobación desconocidos se ignoran: el API respondería 400.
+  const known = (catalog: object, value?: string) => (value && Object.hasOwn(catalog, value) ? value : undefined);
+  const params = {
+    search: raw.search,
+    status: known(ESTADO_COTIZACION, raw.status),
+    approval: known(APROBACION_CIERRE, raw.approval),
+  };
   const query = String(listQuery({ ...params, page: raw.page }, PAGE_SIZE));
 
   return (
@@ -52,8 +57,14 @@ export default async function QuotesPage({ searchParams }: PageProps) {
                 <option key={value} value={value}>{label}</option>
               ))}
             </Select>
+            <Select name="approval" defaultValue={params.approval ?? ""} aria-label={texto.aprobacion}>
+              <option value="">{texto.todasLasAprobaciones}</option>
+              {Object.entries(APROBACION_CIERRE).map(([value, label]) => (
+                <option key={value} value={value}>{label}</option>
+              ))}
+            </Select>
             <Button type="submit"><Filter aria-hidden />{COMUN.filtros.aplicar}</Button>
-            {(params.search || params.status) && (
+            {(params.search || params.status || params.approval) && (
               <Link className="button button--ghost" href={BASE}><X aria-hidden />{COMUN.filtros.limpiar}</Link>
             )}
           </div>

@@ -6,7 +6,7 @@ import { NEGOCIO } from "@/content/pipeline";
 import { authenticatedApi } from "@/lib/authenticated-api";
 import { appSettings, currentUser } from "@/lib/server-data";
 import { loadBilling } from "../../../../features/billing/load";
-import { dealFormOptions } from "../../../../features/pipeline/data";
+import { assignableOwners, dealFormOptions } from "../../../../features/pipeline/data";
 import { DealDetailTabs } from "../../../../features/pipeline/deal-detail-tabs";
 import type { DealDetail } from "../../../../features/pipeline/types";
 import { loadTimeline } from "../../../../features/timeline/actions";
@@ -42,7 +42,7 @@ export default async function DealPage({
       <Link className="back-link" href={"/pipeline?pipelineId=" + encodeURIComponent(deal.pipelineId)}>
         {NEGOCIO.volver}
       </Link>
-      <DealDetailTabs deal={deal} options={options} canReopen={canReopen} timeline={timeline} billing={billing} members={options.users} defaultTaxRate={taxRate ?? IVA_SUGGESTIONS[0]} />
+      <DealDetailTabs deal={deal} options={{ ...options, users: assignableOwners(options.users, me) }} canReopen={canReopen} timeline={timeline} billing={billing} members={options.users} defaultTaxRate={taxRate ?? IVA_SUGGESTIONS[0]} />
     </div>
   );
 }

@@ -6,6 +6,7 @@ import {
 } from "@nestjs/common";
 import { Prisma } from "@wave/database";
 import { CONTACT_METHOD_REQUIRED } from "../../common/validation";
+import { ownerScope, type Actor } from "../pipeline/pipeline.service";
 import { PrismaService } from "../prisma/prisma.service";
 import {
   CreateContactDto,
@@ -18,9 +19,11 @@ const contactInclude = {
   owner: { select: { id: true, name: true, email: true } },
 } satisfies Prisma.ContactInclude;
 
-const contactDetailInclude = {
+/** CRM-105: la ficha es de todos, pero un VENDEDOR ve en ella solo sus negocios. */
+const contactDetailInclude = (actor: Actor) => ({
   ...contactInclude,
   deals: {
+    where: ownerScope(actor),
     select: {
       id: true,
       title: true,
@@ -47,7 +50,7 @@ const contactDetailInclude = {
     orderBy: { updatedAt: "desc" },
   },
   // Las actividades van por GET /contacts/:id/timeline, con el alcance del usuario.
-} satisfies Prisma.ContactInclude;
+}) satisfies Prisma.ContactInclude;
 
 /**
  * El documento es obligatorio y tipo y número viajan juntos. En un PATCH, el PartialType salta la validación del
@@ -128,10 +131,10 @@ export class ContactsService {
     };
   }
 
-  async findOne(id: string) {
+  async findOne(id: string, actor: Actor) {
     const contact = await this.prisma.contact.findUnique({
       where: { id },
-      include: contactDetailInclude,
+      include: contactDetailInclude(actor),
     });
     if (!contact) throw new NotFoundException("Contacto no encontrado.");
     return contact;

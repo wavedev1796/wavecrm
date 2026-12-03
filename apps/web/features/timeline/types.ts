@@ -48,6 +48,8 @@ export type EventChanges = {
   title?: string;
   /** WON desde el 2026-11-13: respuesta Sí a «¿Se comprobó el pago?». */
   paymentConfirmed?: boolean;
+  /** WON desde CRM-105: nombre del ADMIN que aprobó el cierre. */
+  approvedBy?: string | null;
   /** PAYMENT_ADDED y PAYMENT_DELETED. */
   amount?: string;
   paidAt?: string;

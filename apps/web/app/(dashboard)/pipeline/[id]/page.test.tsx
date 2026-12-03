@@ -8,7 +8,8 @@ import DealPage from "./page";
 
 vi.mock("@/lib/authenticated-api", () => ({ authenticatedApi: vi.fn(), apiError: async () => "x" }));
 vi.mock("next/navigation", () => ({ notFound: vi.fn(), unstable_rethrow: vi.fn(), useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
-vi.mock("../../../../features/pipeline/data", () => ({
+vi.mock("../../../../features/pipeline/data", async (original) => ({
+  ...(await original<typeof import("../../../../features/pipeline/data")>()),
   dealFormOptions: async () => ({ pipelines: [], contacts: [], companies: [], users: [] }),
 }));
 // Todas las acciones que importan los componentes de la ficha (el bloque de actividad usa createActivityAction).
@@ -20,6 +21,8 @@ vi.mock("../../../../features/pipeline/actions", () => ({
   qualifyDealAction: vi.fn(),
   createQuoteAction: vi.fn(),
   acceptQuoteAction: vi.fn(),
+  decideWinAction: vi.fn(),
+  requestWinApprovalAction: vi.fn(),
   createActivityAction: vi.fn(),
   completeActivityAction: vi.fn(),
   addPaymentAction: vi.fn(),
@@ -204,4 +207,26 @@ test("los productos nuevos de la ficha arrancan con el IVA general", async () =>
   await user.click(screen.getByRole("button", { name: "Editar líneas" }));
   await user.click(screen.getByRole("button", { name: "Agregar producto" }));
   expect(screen.getByLabelText("IVA del producto 1")).toHaveValue("12");
+});
+
+test("CRM-105: la ficha avisa la aprobación pendiente; un VENDEDOR no puede ganar y el ADMIN sí la decide", async () => {
+  const pending = {
+    ...baseDeal,
+    quotes: [{ id: "q1", number: "COT-000001", status: "ACCEPTED", approvalStatus: "PENDING_APPROVAL", subtotal: "120.00", tax: "15.00", total: "135.00", createdAt: "2026-10-05T12:00:00.000Z" }],
+  };
+  const user = userEvent.setup();
+  serve(pending, "VENDEDOR");
+  const { unmount } = render(await DealPage({ params: Promise.resolve({ id: "d1" }) }));
+  expect(screen.getAllByText("Pendiente de aprobación").length).toBeGreaterThan(0);
+  await user.click(screen.getByText("Acciones del negocio"));
+  expect(screen.getByRole("button", { name: "Ganar" })).toBeDisabled();
+  await user.click(screen.getByRole("tab", { name: /Productos y propuestas/ }));
+  expect(screen.queryByRole("button", { name: "Correcto, aprobar" })).toBeNull();
+  unmount();
+  serve(pending);
+  render(await DealPage({ params: Promise.resolve({ id: "d1" }) }));
+  await user.click(screen.getByText("Acciones del negocio"));
+  expect(screen.getByRole("button", { name: "Ganar" })).toBeEnabled();
+  await user.click(screen.getByRole("tab", { name: /Productos y propuestas/ }));
+  expect(screen.getByRole("button", { name: "Correcto, aprobar" })).toBeInTheDocument();
 });

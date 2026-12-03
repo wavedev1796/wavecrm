@@ -26,6 +26,10 @@ export type ActivityStatus = (typeof ACTIVITY_STATUSES)[number];
 export const QUOTE_STATUSES = ['DRAFT', 'SENT', 'ACCEPTED', 'REJECTED', 'EXPIRED', 'SUPERSEDED'] as const;
 export type QuoteStatus = (typeof QUOTE_STATUSES)[number];
 
+// Visto bueno del ADMIN para ganar, sobre la cotización aceptada (enum WinApprovalStatus del schema).
+export const WIN_APPROVAL_STATUSES = ['PENDING_APPROVAL', 'APPROVED', 'REJECTED'] as const;
+export type WinApprovalStatus = (typeof WIN_APPROVAL_STATUSES)[number];
+
 // Motivo de un cierre (enum LossReason), perdido o rechazado. Cada cierre elige de su lista; OTHER vale para los dos.
 export const CLOSE_REASONS = [
   'NEGOTIATION',

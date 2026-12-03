@@ -205,3 +205,20 @@ test("los eventos de facturación llevan el número de factura o el mensaje del 
   expect(reissued?.title).toBe("Factura reemitida · factura 000000013");
   expect(emailed).toMatchObject({ title: "Factura reenviada por correo", note: "ana@acme.ec" });
 });
+
+test("CRM-105: el historial cuenta la petición, la decisión, la invalidación y quién aprobó el cierre", () => {
+  const entries = toEntries([
+    action("a1", "DEAL_WIN_APPROVAL_REQUESTED", { quoteNumber: "COT-000001" }, "01"),
+    action("a2", "DEAL_WIN_APPROVAL_REJECTED", { quoteNumber: "COT-000001", reason: "Falta el RUC" }, "02"),
+    action("a3", "DEAL_WIN_APPROVED", { quoteNumber: "COT-000001", note: "Correcto" }, "03"),
+    action("a4", "DEAL_WIN_APPROVAL_INVALIDATED", { quoteNumber: "COT-000001" }, "04"),
+    action("a5", "WON", { quoteNumber: "COT-000001", paymentConfirmed: true, approvedBy: "Eduardo" }, "05"),
+  ]);
+  expect(entries.map((entry) => [entry.title, entry.note])).toEqual([
+    ["Aprobación de cierre solicitada · cotización COT-000001", null],
+    ["Cierre observado · cotización COT-000001", "Motivo: Falta el RUC"],
+    ["Cierre aprobado · cotización COT-000001", "Correcto"],
+    ["Aprobación invalidada · cotización COT-000001", "Cambiaron los productos o la versión: hay que aprobar de nuevo."],
+    ["Ganado · cotización COT-000001", "Pago comprobado · Aprobado por Eduardo"],
+  ]);
+});

@@ -7,6 +7,7 @@ import type {
   QuoteStatus,
   StageRequirement,
   TransitionCheck,
+  WinApprovalStatus,
 } from "@wave/shared";
 
 export type Option = { id: string; name: string };
@@ -35,6 +36,8 @@ export type Deal = {
   /** P1: días sin actividad realizada y si pasan los de su etapa (el API los calcula al leer el tablero y la ficha). */
   idleDays?: number;
   atRisk?: boolean;
+  /** Tablero: aprobación de la cotización aceptada de un abierto (CRM-105). */
+  approvalStatus?: WinApprovalStatus | null;
 };
 /** Columna del tablero: cantidad y valor de todos sus negocios, con la primera página de tarjetas. */
 export type Column = { count: number; value: string | number; deals: Deal[] };
@@ -54,6 +57,8 @@ export type Preview = {
   pending: Pending[];
   quote: { id: string; number: string; status: QuoteStatus } | null;
   items: number;
+  /** Por qué el API no dejaría ganar a quien mira aunque completara lo pendiente (CRM-105). */
+  blocked?: string | null;
 };
 export type Pipeline = {
   id: string;
@@ -120,6 +125,9 @@ export type DealFormState = {
   feedback?: { tone: "error" | "success"; message: string };
   savedId?: string;
 };
+/** Filtros del tablero, tal como viajan en la URL; vacío: sin filtrar. */
+export type BoardFilters = Record<"channel" | "priority" | "approval", string>;
+export const NO_FILTERS: BoardFilters = { channel: "", priority: "", approval: "" };
 export const emptyDeal: DealValues = {
   title: "",
   value: "",
@@ -158,6 +166,11 @@ export type Quote = {
   validUntil?: string | null;
   acceptedAt?: string | null;
   acceptanceNote?: string | null;
+  /** Visto bueno del ADMIN sobre la aceptada; null: sin pedir o invalidado (CRM-105). */
+  approvalStatus?: WinApprovalStatus | null;
+  approvedBy?: Option | null;
+  approvedAt?: string | null;
+  approvalNote?: string | null;
   /** Copia de los productos con los que se envió; las anteriores a la copia traen []. */
   items?: QuoteLine[];
 };

@@ -187,6 +187,8 @@
 .deal-textarea { width: 100%; min-height: 5rem; resize: vertical; }
 .pipeline-filters { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
 .pipeline-filters label { font-size: .85rem; font-weight: 600; }
+/* CRM-105: con tres filtros, cada uno a su ancho y en la misma fila que su etiqueta. */
+.pipeline-filters .select-control { width: auto; max-width: 100%; }
 .deal-title {
   text-decoration: none;
   font-weight: 700;
@@ -573,8 +575,10 @@
   gap: 10px;
   margin-top: 14px;
 }
-.quote-history-card {
+/* Dos clases: gana a «.contact-related article», que la ponía en una sola fila apretada. */
+.quote-history-list > .quote-history-card {
   display: grid;
+  justify-content: stretch;
   min-width: 0;
   gap: 12px;
   padding: 14px 16px;
@@ -816,6 +820,13 @@
 .deal-action-menu > .deal-actions {
   justify-content: flex-end;
   margin-top: 10px;
+}
+/* CRM-105: por qué «Ganar» está bloqueado. Fila propia que no ensancha el menú (width 0 + min-width). */
+.deal-win-blocked {
+  flex-basis: 100%;
+  width: 0;
+  min-width: 100%;
+  margin: 0;
 }
 .deal-tabs {
   display: flex;

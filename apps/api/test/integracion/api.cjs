@@ -26,6 +26,9 @@ async function startApi() {
       sendMention: async (recipient, author, record, path) => {
         inbox.push({ ...recipient, author, record, path, kind: "mention" });
       },
+      sendWinApprovalRequest: async (recipient, seller, deal, quoteNumber, path) => {
+        inbox.push({ ...recipient, seller, deal, quoteNumber, path, kind: "win-approval" });
+      },
     })
     .compile();
   const app = moduleRef.createNestApplication({ logger: false });

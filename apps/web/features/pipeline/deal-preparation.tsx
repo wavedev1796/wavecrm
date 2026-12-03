@@ -10,7 +10,8 @@ export function DealPreparation({
   deal,
   locked,
   defaultTaxRate,
-}: Readonly<{ deal: DealDetail; locked: boolean; defaultTaxRate: number }>) {
+  isAdmin = false,
+}: Readonly<{ deal: DealDetail; locked: boolean; defaultTaxRate: number; isAdmin?: boolean }>) {
   const [hasUnsavedItems, setHasUnsavedItems] = useState(false);
   const router = useRouter();
   const reportDirty = useCallback(
@@ -32,6 +33,7 @@ export function DealPreparation({
       <DealQuotes
         deal={deal}
         locked={locked}
+        isAdmin={isAdmin}
         hasUnsavedItems={hasUnsavedItems}
       />
     </div>

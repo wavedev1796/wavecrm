@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { Prisma } from "@wave/database";
+import type { Actor } from "../pipeline/pipeline.service";
 import { PrismaService } from "../prisma/prisma.service";
 import {
   CreateActivityDto,
@@ -20,6 +21,20 @@ const include = {
   deal: { select: { id: true, title: true, status: true } },
 } satisfies Prisma.ActivityInclude;
 const historyAuthor = { select: { id: true, name: true } } as const;
+/**
+ * Alcance (CRM-105): ADMIN ve todo; VENDEDOR, las que tiene asignadas, las de sus negocios y las que creó sin negocio.
+ * Las que creó en un negocio que ya es de otra persona quedan fuera.
+ */
+const activityScope = (actor: Actor): Prisma.ActivityWhereInput =>
+  actor.role === "ADMIN"
+    ? {}
+    : {
+        OR: [
+          { assigneeId: actor.id },
+          { deal: { ownerId: actor.id } },
+          { createdById: actor.id, dealId: null },
+        ],
+      };
 type ActivityHistoryKind = "ACTIVITY" | "EVENT";
 type ActivityHistoryCursor = { at: Date; kind: ActivityHistoryKind; id: string };
 
@@ -27,8 +42,10 @@ type ActivityHistoryCursor = { at: Date; kind: ActivityHistoryKind; id: string }
 export class ActivitiesService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async list(query: ListActivitiesDto) {
+  async list(query: ListActivitiesDto, actor: Actor) {
+    const scope = activityScope(actor);
     const where: Prisma.ActivityWhereInput = {
+      ...scope,
       ...(query.type && { type: query.type }),
       ...(query.assigneeId && { assigneeId: query.assigneeId }),
       ...(query.dealId && { dealId: query.dealId }),
@@ -50,9 +67,9 @@ export class ActivitiesService {
         include,
         orderBy: [{ dueAt: "asc" }, { createdAt: "desc" }, { id: "asc" }],
       }),
-      this.prisma.activity.count({ where: { status: "PENDING" } }),
+      this.prisma.activity.count({ where: { ...scope, status: "PENDING" } }),
       this.prisma.activity.count({
-        where: { status: "PENDING", dueAt: { lt: startOfToday() } },
+        where: { ...scope, status: "PENDING", dueAt: { lt: startOfToday() } },
       }),
     ]);
     return {
@@ -61,8 +78,9 @@ export class ActivitiesService {
     };
   }
 
-  async history(query: ActivityHistoryQueryDto) {
+  async history(query: ActivityHistoryQueryDto, actor: Actor) {
     const cursor = decodeHistoryCursor(query.cursor);
+    const auditScope = await this.auditScope(actor);
     const take = query.limit + 1;
     const activityFilter: Prisma.ActivityWhereInput = query.action && query.action !== "CREATED"
       ? { id: { in: [] } }
@@ -72,7 +90,7 @@ export class ActivitiesService {
       : { ...(query.action && { action: query.action }) };
     const [created, audits] = await Promise.all([
       this.prisma.activity.findMany({
-        where: { AND: [activityFilter, historyKeyset<Prisma.ActivityWhereInput>("ACTIVITY", cursor)] },
+        where: { AND: [activityScope(actor), activityFilter, historyKeyset<Prisma.ActivityWhereInput>("ACTIVITY", cursor)] },
         select: {
           id: true,
           type: true,
@@ -87,6 +105,7 @@ export class ActivitiesService {
         where: {
           AND: [
             { entityType: "Activity" },
+            auditScope,
             auditFilter,
             historyKeyset<Prisma.AuditLogWhereInput>("EVENT", cursor),
           ],
@@ -167,34 +186,64 @@ export class ActivitiesService {
     };
   }
 
-  findOne(id: string) {
+  /**
+   * Eventos que ve quien pide: los de las actividades a su alcance y los de las borradas que eran suyas
+   * (por la copia que deja la auditoría: quién la borró, a quién estaba asignada, quién la creó o su negocio).
+   * ponytail: lista de ids en memoria; una columna de responsable en AuditLog si un vendedor pasa de miles.
+   */
+  private async auditScope(actor: Actor): Promise<Prisma.AuditLogWhereInput> {
+    if (actor.role === "ADMIN") return {};
+    const [live, deals] = await Promise.all([
+      this.prisma.activity.findMany({ where: activityScope(actor), select: { id: true } }),
+      this.prisma.deal.findMany({ where: { ownerId: actor.id }, select: { id: true } }),
+    ]);
+    const snapshot = (path: string, equals: string | typeof Prisma.JsonNull) => ({
+      changes: { path: [path], equals },
+    });
+    const deleted = await this.prisma.auditLog.findMany({
+      where: {
+        entityType: "Activity",
+        action: "DELETED",
+        OR: [
+          { userId: actor.id },
+          snapshot("assigneeId", actor.id),
+          { AND: [snapshot("createdById", actor.id), snapshot("dealId", Prisma.JsonNull)] },
+          ...deals.map((deal) => snapshot("dealId", deal.id)),
+        ],
+      },
+      select: { entityId: true },
+    });
+    return { entityId: { in: [...live.map((row) => row.id), ...deleted.map((row) => row.entityId)] } };
+  }
+
+  findOne(id: string, actor: Actor) {
     return this.prisma.activity
-      .findUnique({ where: { id }, include })
+      .findFirst({ where: { id, ...activityScope(actor) }, include })
       .then((activity) => {
         if (!activity) throw new NotFoundException("Actividad no encontrada.");
         return activity;
       });
   }
 
-  async create(dto: CreateActivityDto, actorId: string) {
-    const data = await this.relations(dto, actorId);
+  async create(dto: CreateActivityDto, actor: Actor) {
+    const data = await this.relations(dto, actor, true);
     assertReminder(data.dueAt, data.reminderAt);
     return this.prisma.activity.create({
       data: {
         ...data,
         type: dto.type,
         subject: dto.subject,
-        createdById: actorId,
+        createdById: actor.id,
       },
       include,
     });
   }
 
-  async update(id: string, dto: UpdateActivityDto, actorId: string) {
-    const current = await this.findOne(id);
+  async update(id: string, dto: UpdateActivityDto, actor: Actor) {
+    const current = await this.findOne(id, actor);
     if (current.status !== "PENDING")
       throw new ConflictException("Solo puedes editar actividades pendientes.");
-    const data = await this.relations(dto);
+    const data = await this.relations(dto, actor);
     // dueAt en null borra el vencimiento: el recordatorio no se valida contra la fecha anterior.
     const dueAt = data.dueAt === undefined ? current.dueAt : data.dueAt;
     const reminderAt =
@@ -211,7 +260,7 @@ export class ActivitiesService {
     return this.whilePending(
       id,
       "UPDATED",
-      actorId,
+      actor,
       {
         ...data,
         // @updatedAt tiene precisión de milisegundos: avanzar al menos 1 ms evita que dos escrituras
@@ -231,23 +280,23 @@ export class ActivitiesService {
     );
   }
 
-  complete(id: string, actorId: string) {
-    return this.whilePending(id, "COMPLETED", actorId, {
+  complete(id: string, actor: Actor) {
+    return this.whilePending(id, "COMPLETED", actor, {
       status: "COMPLETED",
       completedAt: new Date(),
     }, { status: { from: "PENDING", to: "COMPLETED" } });
   }
 
   /** Cancelar conserva la actividad (y su historial) y apaga su recordatorio; eliminar la borra. */
-  cancel(id: string, actorId: string) {
-    return this.whilePending(id, "CANCELLED", actorId, {
+  cancel(id: string, actor: Actor) {
+    return this.whilePending(id, "CANCELLED", actor, {
       status: "CANCELLED",
       reminderClaimedAt: null,
     }, { status: { from: "PENDING", to: "CANCELLED" } });
   }
 
-  async remove(id: string, actorId: string) {
-    const activity = await this.findOne(id);
+  async remove(id: string, actor: Actor) {
+    const activity = await this.findOne(id, actor);
     // La fila se borra; la auditoría guarda qué era, quién la eliminó y cuándo.
     await this.prisma.$transaction([
       this.prisma.activity.delete({ where: { id } }),
@@ -256,7 +305,7 @@ export class ActivitiesService {
           action: "DELETED",
           entityType: "Activity",
           entityId: id,
-          userId: actorId,
+          userId: actor.id,
           changes: {
             type: activity.type,
             subject: activity.subject,
@@ -265,6 +314,8 @@ export class ActivitiesService {
             dealId: activity.dealId,
             contactId: activity.contactId,
             companyId: activity.companyId,
+            assigneeId: activity.assigneeId,
+            createdById: activity.createdById,
           },
         },
       }),
@@ -278,19 +329,19 @@ export class ActivitiesService {
   private whilePending(
     id: string,
     action: "UPDATED" | "COMPLETED" | "CANCELLED",
-    actorId: string,
+    actor: Actor,
     data: Prisma.ActivityUncheckedUpdateManyInput,
     changes: Prisma.InputJsonObject = {},
     expectedUpdatedAt?: Date,
   ) {
     return this.prisma.$transaction(async (tx) => {
       const { count } = await tx.activity.updateMany({
-        where: { id, status: "PENDING", ...(expectedUpdatedAt && { updatedAt: expectedUpdatedAt }) },
+        where: { id, ...activityScope(actor), status: "PENDING", ...(expectedUpdatedAt && { updatedAt: expectedUpdatedAt }) },
         data,
       });
       if (!count) {
-        const exists = await tx.activity.findUnique({
-          where: { id },
+        const exists = await tx.activity.findFirst({
+          where: { id, ...activityScope(actor) },
           select: { id: true, status: true, updatedAt: true },
         });
         if (!exists) throw new NotFoundException("Actividad no encontrada.");
@@ -299,7 +350,7 @@ export class ActivitiesService {
         throw new ConflictException("La actividad ya no está pendiente.");
       }
       await tx.auditLog.create({
-        data: { action, entityType: "Activity", entityId: id, userId: actorId, changes },
+        data: { action, entityType: "Activity", entityId: id, userId: actor.id, changes },
       });
       return tx.activity.findUniqueOrThrow({ where: { id }, include });
     });
@@ -307,7 +358,8 @@ export class ActivitiesService {
 
   private async relations(
     dto: CreateActivityDto | UpdateActivityDto,
-    actorId?: string,
+    actor: Actor,
+    creating = false,
   ) {
     const data = {
       ...(dto.type !== undefined && { type: dto.type }),
@@ -317,7 +369,7 @@ export class ActivitiesService {
       }),
       ...(dto.dueAt !== undefined && { dueAt: dto.dueAt }),
       ...(dto.reminderAt !== undefined && { reminderAt: dto.reminderAt }),
-      ...(actorId && { assigneeId: dto.assigneeId ?? actorId }),
+      ...(creating && { assigneeId: dto.assigneeId ?? actor.id }),
       ...(dto.assigneeId !== undefined && { assigneeId: dto.assigneeId }),
       ...(dto.contactId !== undefined && { contactId: dto.contactId || null }),
       ...(dto.companyId !== undefined && { companyId: dto.companyId || null }),
@@ -350,12 +402,12 @@ export class ActivitiesService {
     )
       throw new BadRequestException("La empresa seleccionada no existe.");
     if (data.dealId) {
-      const deal = await this.prisma.deal.findUnique({
-        where: { id: data.dealId },
+      // Uno ajeno responde igual que uno inexistente: no se cuelgan actividades en negocios de otro.
+      const deal = await this.prisma.deal.findFirst({
+        where: { id: data.dealId, ...(actor.role !== "ADMIN" && { ownerId: actor.id }) },
         select: { status: true },
       });
-      if (!deal)
-        throw new BadRequestException("El negocio seleccionado no existe.");
+      if (!deal) throw new NotFoundException("Negocio no encontrado.");
       // Igual que la ficha: rechazar cancela sus pendientes, así que no se le agregan nuevas.
       if (deal.status === "REJECTED")
         throw new ConflictException(

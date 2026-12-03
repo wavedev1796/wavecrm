@@ -89,6 +89,15 @@ export const TIMELINE = {
   movido: (de: string, a: string) => `${de} → ${a}`,
   ganado: (cotizacion: string) => `Ganado · cotización ${cotizacion}`,
   pagoComprobado: "Pago comprobado",
+  // CRM-105: aprobación del ADMIN para cerrar como ganado.
+  aprobadoPor: (nombre: string) => `Aprobado por ${nombre}`,
+  aprobacion: {
+    pedida: (cotizacion: string) => `Aprobación de cierre solicitada · cotización ${cotizacion}`,
+    concedida: (cotizacion: string) => `Cierre aprobado · cotización ${cotizacion}`,
+    observada: (cotizacion: string) => `Cierre observado · cotización ${cotizacion}`,
+    invalidada: (cotizacion: string) => `Aprobación invalidada · cotización ${cotizacion}`,
+    invalidadaPor: "Cambiaron los productos o la versión: hay que aprobar de nuevo.",
+  },
   // CRM-31: puente a Wave Billing.
   facturacion: {
     enviada: (numero: string) => `Enviada a facturación${numero ? ` · factura ${numero}` : ""}`,

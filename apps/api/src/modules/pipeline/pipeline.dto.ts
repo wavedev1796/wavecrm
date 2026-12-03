@@ -20,6 +20,7 @@ import {
   LOSS_REASONS,
   REJECTION_REASONS,
   STAGE_REQUIREMENTS,
+  WIN_APPROVAL_STATUSES,
   type ActivityType,
   type DealChannel,
   type DealPriority,
@@ -27,6 +28,7 @@ import {
   type DealType,
   type LossReason,
   type StageRequirement,
+  type WinApprovalStatus,
 } from "@wave/shared";
 import {
   ArrayMaxSize,
@@ -79,6 +81,14 @@ const isoDate = (message: string) =>
         : value,
     ),
     IsDate({ message }),
+  );
+
+/** Filtro de /pipeline y /cotizaciones por la aprobación de la cotización aceptada (CRM-105). */
+const approval = () =>
+  applyDecorators(
+    ApiPropertyOptional({ enum: WIN_APPROVAL_STATUSES }),
+    IsOptional(),
+    IsIn([...WIN_APPROVAL_STATUSES], { message: "Elige un estado de aprobación válido." }),
   );
 
 const AMOUNT_INVALID = "Ingresa un monto valido con hasta dos decimales.";
@@ -453,6 +463,17 @@ export class AcceptQuoteDto {
   @text("la evidencia de aceptación", 500, 2, true)
   acceptanceNote!: string;
 }
+export class ApproveWinDto {
+  @ApiPropertyOptional({ example: "Correcto" })
+  @IsOptional()
+  @text("la nota de la aprobación", 500, 2, true)
+  note?: string;
+}
+export class RejectWinApprovalDto {
+  @ApiProperty({ example: "Falta el RUC o la evidencia de pago" })
+  @text("el motivo de la observación", 500, 2, true)
+  reason!: string;
+}
 export class RejectQuoteDto {
   @ApiProperty({ example: "2026-11-13" })
   @isoDate("Ingresa la fecha de rechazo.")
@@ -469,6 +490,7 @@ export class ListQuotesDto extends PaginationDto {
   @IsOptional()
   @IsIn(["DRAFT", "SENT", "ACCEPTED", "REJECTED", "EXPIRED", "SUPERSEDED"])
   status?: string;
+  @approval() approval?: WinApprovalStatus;
 }
 export class SaveDealItemsDto {
   @ApiProperty({ type: [DealItemDto] })
@@ -492,6 +514,7 @@ export class BoardQueryDto extends PickType(PaginationDto, ["page"] as const) {
   column?: string;
   @ApiPropertyOptional({ enum: DEAL_CHANNELS }) @IsOptional() @IsIn([...DEAL_CHANNELS]) channel?: DealChannel;
   @ApiPropertyOptional({ enum: DEAL_PRIORITIES }) @IsOptional() @IsIn([...DEAL_PRIORITIES]) priority?: DealPriority;
+  @approval() approval?: WinApprovalStatus;
 }
 export class ListDealsDto extends PaginationDto {
   @ApiPropertyOptional() @IsOptional() @text("el pipeline") pipelineId?: string;

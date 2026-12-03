@@ -67,7 +67,7 @@ function mockPrisma({
     deal,
     history: [],
     audit: [],
-    quotes: quotes.map((q, index) => ({ id: "q" + index, dealId: "deal-1", createdAt: new Date(index), ...q })),
+    quotes: quotes.map((q, index) => ({ id: "q" + index, dealId: "deal-1", createdAt: new Date(index), approvalStatus: null, ...q })),
     items: [...items],
     products: [],
     activities: [...activities],
@@ -77,6 +77,7 @@ function mockPrisma({
     (!where.id || (where.id.in ? where.id.in.includes(q.id) : q.id === where.id)) &&
     (!where.dealId || q.dealId === where.dealId) &&
     (!where.status || (where.status.in ? where.status.in.includes(q.status) : q.status === where.status)) &&
+    (!where.approvalStatus || where.approvalStatus.in.includes(q.approvalStatus)) &&
     (!where.number || q.number.startsWith(where.number.startsWith));
   const live = () => state.quotes.filter((q) => q.dealId === "deal-1" && q.status !== "SUPERSEDED");
   const full = () => ({
@@ -110,12 +111,14 @@ function mockPrisma({
     },
     user: {
       findFirst: async () => ({ id: "user-1" }),
+      findMany: async () => [{ name: "Admin Uno", email: "admin@example.com" }],
       findUnique: async () => ({ id: "user-1", name: "Vendedor Uno", email: "vendedor@example.com" }),
     },
     deal: {
       findMany: async () => [full()],
       findUnique: async ({ where }) => (where.id === "deal-1" ? full() : null),
       // Con el alcance de ownerScope: un VENDEDOR solo encuentra lo suyo.
+      count: async () => 0,
       findFirst: async ({ where }) =>
         where.id === "deal-1" && (!where.ownerId || where.ownerId === state.deal.ownerId) ? full() : null,
       findUniqueOrThrow: async () => ({ ...full(), company: { id: "company-1", name: "Acme" }, contact: { id: "contact-1", firstName: "Ana", lastName: "Paz" }, owner: { id: "user-1", name: "Vendedor Uno" }, pipeline: { id: "pipe-1", name: "Ventas" } }),
@@ -150,7 +153,11 @@ function mockPrisma({
     },
     quote: {
       findFirst: async ({ where }) => state.quotes.filter((q) => quoteMatches(q, where)).at(-1) ?? null,
-      findUnique: async ({ where }) => state.quotes.find((q) => q.requestKey === where.requestKey) ?? null,
+      findUnique: async ({ where }) => {
+        if (!where.id) return state.quotes.find((q) => q.requestKey === where.requestKey) ?? null;
+        const found = state.quotes.find((q) => q.id === where.id);
+        return found ? { ...found, deal: { title: state.deal.title } } : null;
+      },
       findMany: async ({ where }) => state.quotes.filter((q) => quoteMatches(q, where)),
       aggregate: async ({ where }) => ({ _max: { version: Math.max(0, ...state.quotes.filter((q) => q.dealId === where.dealId).map((q) => q.version ?? 0)) } }),
       create: async ({ data }) => {
@@ -316,6 +323,7 @@ test("ganar exige la propuesta aceptada y no crea otra cotización", async () =>
   const { prisma, state } = mockPrisma({ stageId: "stage-n", deal: { need: ready.need }, quotes: [{ number: "COT-000007", status: "SENT", total: "115.00" }] });
   assert.deepEqual(await codesOf(service(prisma).transition("deal-1", "WON", { closedAt: day("2026-10-01"), paymentConfirmed: true }, vendedor)), ["ACCEPTANCE"]);
   state.quotes[0].status = "ACCEPTED";
+  Object.assign(state.quotes[0], { approvalStatus: "APPROVED", approvedAt: day("2026-09-30"), approvedBy: { name: "Admin Uno" } });
   await service(prisma).transition("deal-1", "WON", { closedAt: day("2026-10-01"), paymentConfirmed: true }, vendedor);
   assert.equal(state.quotes.length, 1);
   assert.equal(state.deal.status, "WON");
@@ -325,10 +333,12 @@ test("ganar exige la propuesta aceptada y no crea otra cotización", async () =>
   assert.equal(state.audit[0].action, "WON");
   assert.equal(state.audit[0].changes.quoteNumber, "COT-000007");
   assert.equal(state.audit[0].changes.paymentConfirmed, true);
+  // CRM-105: el cierre dice quién lo aprobó y cuándo.
+  assert.deepEqual([state.audit[0].changes.approvedBy, state.audit[0].changes.approvedAt], ["Admin Uno", "2026-09-30T00:00:00.000Z"]);
 });
 
 test("arrastrar a la etapa de 100 % es ganar con las mismas reglas", async () => {
-  const { prisma } = mockPrisma({ stageId: "stage-n", deal: { need: ready.need }, quotes: [{ number: "COT-000001", status: "ACCEPTED", total: "115.00" }] });
+  const { prisma } = mockPrisma({ stageId: "stage-n", deal: { need: ready.need }, quotes: [{ number: "COT-000001", status: "ACCEPTED", total: "115.00", approvalStatus: "APPROVED" }] });
   assert.deepEqual(await codesOf(service(prisma).transition("deal-1", "stage-g", {}, vendedor)), ["CLOSED_AT", "PAYMENT_CONFIRMED"]);
   const result = await service(prisma).transition("deal-1", "stage-g", { closedAt: day("2026-10-01"), paymentConfirmed: true }, vendedor);
   assert.equal(result.status, "WON");
@@ -394,7 +404,7 @@ test("un VENDEDOR rechaza un perdido; un ganado se reabre antes de rechazarlo", 
 test("un rechazado no cambia productos ni registra actividades hasta reabrirlo", async () => {
   const { prisma } = mockPrisma({ status: "REJECTED" });
   await assert.rejects(service(prisma).saveItems("deal-1", [], admin), ConflictException);
-  await assert.rejects(service(prisma).createActivity("deal-1", { type: "CALL", subject: "Llamar" }, "admin-1"), ConflictException);
+  await assert.rejects(service(prisma).createActivity("deal-1", { type: "CALL", subject: "Llamar" }, admin), ConflictException);
   await assert.rejects(service(prisma).transition("deal-1", "REOPEN", { reason: "Volvió" }, vendedor), ForbiddenException);
 });
 
@@ -402,10 +412,10 @@ test("la papelera borra solo rechazados y deja una fila DELETED por cada uno", a
   const { prisma, state } = mockPrisma();
   const row = (id) => ({ id, title: "N " + id, value: new Prisma.Decimal(50), lossReason: "OTHER", lossDetail: "x", contactId: "contact-1", companyId: null, ownerId: "user-1" });
   prisma.deal.findMany = async ({ where }) => {
-    assert.deepEqual(where, { id: { in: ["d1", "d2"] }, status: "REJECTED" });
+    assert.deepEqual(where, { id: { in: ["d1", "d2"] }, status: "REJECTED", ownerId: "user-1" });
     return [row("d1"), row("d2")];
   };
-  assert.deepEqual(await service(prisma).deleteRejected(["d1", "d2"], "user-1"), { deleted: 2 });
+  assert.deepEqual(await service(prisma).deleteRejected(["d1", "d2"], vendedor), { deleted: 2 });
   assert.deepEqual(state.deleted, { id: { in: ["d1", "d2"] }, status: "REJECTED" });
   assert.deepEqual(state.audit[1], {
     action: "DELETED",
@@ -416,7 +426,13 @@ test("la papelera borra solo rechazados y deja una fila DELETED por cada uno", a
   });
   prisma.deal.findMany = async () => [row("d1")];
   state.deleted = undefined;
-  await assert.rejects(service(prisma).deleteRejected(["d1", "d2"], "user-1"), ConflictException);
+  // Ambos son suyos, pero uno ya no está rechazado.
+  prisma.deal.count = async () => 2;
+  await assert.rejects(service(prisma).deleteRejected(["d1", "d2"], vendedor), ConflictException);
+  // Con uno ajeno (o inexistente) un VENDEDOR recibe 404; un ADMIN, el aviso de la papelera.
+  prisma.deal.count = async () => 1;
+  await assert.rejects(service(prisma).deleteRejected(["d1", "d2"], vendedor), NotFoundException);
+  await assert.rejects(service(prisma).deleteRejected(["d1", "d2"], admin), ConflictException);
   assert.equal(state.deleted, undefined);
 });
 
@@ -487,7 +503,8 @@ test("la consulta previa devuelve los pendientes, la propuesta y los productos s
     preview.pending.map((p) => p.code),
     ["NEED", "NEXT_ACTIVITY"],
   );
-  assert.deepEqual(preview.quote, { id: "q0", number: "COT-000003", status: "SENT" });
+  assert.deepEqual(preview.quote, { id: "q0", number: "COT-000003", status: "SENT", approvalStatus: null });
+  assert.equal(preview.blocked, null);
   assert.equal(preview.items, 1);
   assert.equal(state.history.length, 0);
 });
@@ -509,7 +526,7 @@ test("cambiar la etapa al editar pasa por las mismas reglas", async () => {
 test("CRM-18: el negocio debe quedar asociado a un contacto o empresa", async () => {
   const { prisma } = mockPrisma();
   await assert.rejects(
-    service(prisma).createDeal({ pipelineId: "pipe-1", stageId: "stage-a", title: "Sin relacion", value: 50 }, "user-1"),
+    service(prisma).createDeal({ pipelineId: "pipe-1", stageId: "stage-a", title: "Sin relacion", value: 50 }, vendedor),
     BadRequestException,
   );
 });
@@ -517,8 +534,8 @@ test("CRM-18: el negocio debe quedar asociado a un contacto o empresa", async ()
 test("un alta en una etapa con requisitos lista lo que falta", async () => {
   const { prisma } = mockPrisma();
   const body = { pipelineId: "pipe-1", stageId: "stage-n", title: "Directo", value: 50, companyId: "company-1" };
-  assert.deepEqual(await codesOf(service(prisma).createDeal(body, "user-1")), ["NEED", "NEXT_ACTIVITY"]);
-  const created = await service(prisma).createDeal({ ...body, stageId: "stage-a" }, "user-1");
+  assert.deepEqual(await codesOf(service(prisma).createDeal(body, vendedor)), ["NEED", "NEXT_ACTIVITY"]);
+  const created = await service(prisma).createDeal({ ...body, stageId: "stage-a" }, vendedor);
   assert.equal(created.ownerId, "user-1");
 });
 
@@ -528,7 +545,7 @@ test("CRM-106: crea negocio sin monto y registra la primera interacción de What
     pipelineId: "pipe-1", stageId: "stage-a", title: "Prospecto", value: null,
     companyId: "company-1", channel: "WHATSAPP", contactedAt: day(todayEc),
     channelDetail: "Campaña noviembre", description: "Solicitó información de precios",
-  }, "user-1");
+  }, vendedor);
   assert.equal(state.activities.length, 1);
   assert.equal(state.activities[0].type, "WHATSAPP");
   assert.equal(state.activities[0].status, "COMPLETED");
@@ -539,7 +556,7 @@ test("CRM-106: crea negocio sin monto y registra la primera interacción de What
 test("CRM-21: no se crea un negocio directamente en una etapa de 100 %", async () => {
   const { prisma } = mockPrisma();
   await assert.rejects(
-    service(prisma).createDeal({ pipelineId: "pipe-1", stageId: "stage-g", title: "Directo", value: 50, companyId: "company-1" }, "user-1"),
+    service(prisma).createDeal({ pipelineId: "pipe-1", stageId: "stage-g", title: "Directo", value: 50, companyId: "company-1" }, vendedor),
     BadRequestException,
   );
 });
@@ -582,12 +599,12 @@ test("CRM-20: con productos el monto no se edita a mano", async () => {
 
 test("CRM-20: la actividad del negocio copia contacto y empresa y la asigna a quien la crea", async () => {
   const { prisma } = mockPrisma();
-  const created = await service(prisma).createActivity("deal-1", { type: "CALL", subject: "Llamar al cliente" }, "user-1");
+  const created = await service(prisma).createActivity("deal-1", { type: "CALL", subject: "Llamar al cliente" }, vendedor);
   assert.deepEqual(
     [created.dealId, created.companyId, created.contactId, created.assigneeId, created.createdById],
     ["deal-1", "company-1", "contact-1", "user-1", "user-1"],
   );
-  await assert.rejects(service(prisma).completeActivity("deal-1", "ajena", "user-1"), NotFoundException);
+  await assert.rejects(service(prisma).completeActivity("deal-1", "ajena", vendedor), NotFoundException);
 });
 
 test("P14: la actividad del negocio acepta responsable y recordatorio con las reglas de la agenda", async () => {
@@ -597,10 +614,10 @@ test("P14: la actividad del negocio acepta responsable y recordatorio con las re
   const created = await service(prisma).createActivity(
     "deal-1",
     { type: "MEETING", subject: "Demo", dueAt: due, reminderAt: reminder, assigneeId: "user-2" },
-    "user-1",
+    vendedor
   );
   assert.deepEqual([created.assigneeId, created.createdById, created.reminderAt], ["user-2", "user-1", reminder]);
-  const fails = (dto) => assert.rejects(service(prisma).createActivity("deal-1", { type: "CALL", subject: "Llamar", ...dto }, "user-1"), BadRequestException);
+  const fails = (dto) => assert.rejects(service(prisma).createActivity("deal-1", { type: "CALL", subject: "Llamar", ...dto }, vendedor), BadRequestException);
   await fails({ reminderAt: reminder }); // sin vencimiento
   await fails({ dueAt: reminder, reminderAt: due }); // recordatorio después del vencimiento
   await fails({ completedAt: ecDay("2026-10-01"), dueAt: due, reminderAt: reminder }); // hecha con recordatorio
@@ -612,7 +629,7 @@ test("CRM-22: completar desde la ficha deja en la auditoría quién la completó
   const { prisma, state } = mockPrisma();
   prisma.activity.findFirst = async () => ({ id: "act-1", dealId: "deal-1", status: "PENDING" });
   prisma.activity.update = async ({ data }) => data;
-  const done = await service(prisma).completeActivity("deal-1", "act-1", "user-1");
+  const done = await service(prisma).completeActivity("deal-1", "act-1", vendedor);
   assert.equal(done.status, "COMPLETED");
   assert.deepEqual(state.audit, [{ action: "COMPLETED", entityType: "Activity", entityId: "act-1", userId: "user-1" }]);
 });
@@ -737,6 +754,7 @@ test("aceptar una propuesta guarda fecha y evidencia, dentro de su vigencia", as
   );
   assert.deepEqual(state.audit.map((a) => [a.action, a.changes]), [
     ["QUOTE_ACCEPTED", { quoteNumber: "COT-000001", acceptedAt: "2026-10-02T00:00:00.000Z", acceptanceNote: "Orden de compra 55" }],
+    ["DEAL_WIN_APPROVAL_REQUESTED", { quoteNumber: "COT-000001" }],
   ]);
   await assert.rejects(
     service(prisma).acceptQuote("deal-1", "q0", { acceptedAt: day("2026-10-02"), acceptanceNote: "Otra vez" }, vendedor),
@@ -790,7 +808,7 @@ test("una actividad ya realizada nace completada y no admite fecha futura", asyn
   const done = await service(prisma).createActivity(
     "deal-1",
     { type: "CALL", subject: "Primera llamada", completedAt: ecDay("2026-10-01") },
-    "user-1",
+    vendedor
   );
   assert.equal(done.status, "COMPLETED");
   assert.equal(done.completedAt.toISOString(), "2026-10-01T05:00:00.000Z");
@@ -798,11 +816,11 @@ test("una actividad ya realizada nace completada y no admite fecha futura", asyn
   const lateToday = await service(prisma).createActivity(
     "deal-1",
     { type: "CALL", subject: "Llamada tarde", completedAt: new Date(`${todayEc}T23:00:00-05:00`) },
-    "user-1",
+    vendedor
   );
   assert.equal(lateToday.status, "COMPLETED");
   await assert.rejects(
-    service(prisma).createActivity("deal-1", { type: "CALL", subject: "Llamada", completedAt: future }, "user-1"),
+    service(prisma).createActivity("deal-1", { type: "CALL", subject: "Llamada", completedAt: future }, vendedor),
     BadRequestException,
   );
 });
@@ -953,7 +971,7 @@ test("eliminar un negocio con entrega en curso o dudosa es 409 sea cual sea su e
 test("la papelera no borra un rechazado con entrega a Billing", async () => {
   const { prisma, state } = mockPrisma({ handoff: "AUTHORIZED" });
   prisma.deal.findMany = async () => [{ id: "deal-1", title: "N", value: new Prisma.Decimal(50), lossReason: "OTHER", lossDetail: null, contactId: null, companyId: null, ownerId: "user-1" }];
-  await assert.rejects(service(prisma).deleteRejected(["deal-1"], "user-1"), blocked(DELETE_MSG));
+  await assert.rejects(service(prisma).deleteRejected(["deal-1"], vendedor), blocked(DELETE_MSG));
   assert.equal(state.deleted, undefined);
 });
 
@@ -962,4 +980,190 @@ test("deleteDeal: un ADMIN no elimina un ganado con factura, pero sí uno sin el
     await assert.rejects(service(mockPrisma({ status: "WON", stageId: "stage-g", handoff }).prisma).deleteDeal("deal-1", admin), blocked(DELETE_MSG));
   await service(mockPrisma({ status: "WON", stageId: "stage-g", handoff: "RETURNED" }).prisma).deleteDeal("deal-1", admin);
   await service(mockPrisma({ status: "WON", stageId: "stage-g" }).prisma).deleteDeal("deal-1", admin);
+});
+
+// --- CRM-105: alcance por rol y aprobación de cierre ---
+const ajeno = { id: "user-2", role: "VENDEDOR" };
+const APPROVAL = /Requiere aprobación del administrador antes de cerrar como ganado/;
+const accepted = (extra = {}) => ({ number: "COT-000001", status: "ACCEPTED", subtotal: "100.00", tax: "15.00", total: "115.00", ...extra });
+const closing = { closedAt: day("2026-10-01"), paymentConfirmed: true };
+const actions = (state) => state.audit.map((a) => a.action);
+
+test("CRM-105: un VENDEDOR recibe 404 en cualquier operación sobre un negocio ajeno y no escribe nada", async () => {
+  const { prisma, state } = mockPrisma({ quotes: [accepted({ approvalStatus: "APPROVED" })] });
+  const s = service(prisma);
+  for (const attempt of [
+    () => s.findDeal("deal-1", ajeno),
+    () => s.updateDeal("deal-1", { title: "Robado" }, ajeno),
+    () => s.deleteDeal("deal-1", ajeno),
+    () => s.saveItems("deal-1", [], ajeno),
+    () => s.createQuote("deal-1", { requestKey: "k", validUntil: future }, ajeno),
+    () => s.acceptQuote("deal-1", "q0", { acceptedAt: day("2026-10-01"), acceptanceNote: "OC" }, ajeno),
+    () => s.rejectQuote("deal-1", "q0", { rejectedAt: day("2026-10-01"), rejectionNote: "No" }, ajeno),
+    () => s.requestWinApproval("deal-1", "q0", ajeno),
+    () => s.createActivity("deal-1", { type: "CALL", subject: "Llamar" }, ajeno),
+    () => s.previewTransition("deal-1", "WON", ajeno),
+    ...["WON", "LOST", "REJECTED", "stage-g", "stage-n"].map((to) => () =>
+      s.transition("deal-1", to, { ...closing, lossReason: "OTHER" }, ajeno)),
+  ])
+    await assert.rejects(attempt(), NotFoundException);
+  assert.equal(state.deal.status, "OPEN");
+  assert.equal(state.audit.length + state.history.length + state.activities.length, 0);
+});
+
+test("CRM-105: solo un ADMIN pasa un negocio a otro responsable", async () => {
+  const { prisma, state } = mockPrisma();
+  await assert.rejects(service(prisma).updateDeal("deal-1", { ownerId: "user-2" }, vendedor), ForbiddenException);
+  await service(prisma).updateDeal("deal-1", { ownerId: "user-1" }, vendedor);
+  await service(prisma).updateDeal("deal-1", { ownerId: "user-2" }, admin);
+  assert.equal(state.deal.ownerId, "user-2");
+});
+
+test("CRM-105: sin aprobación vigente un VENDEDOR no gana por ningún camino (409), aunque falten otros datos", async () => {
+  for (const approvalStatus of [null, "PENDING_APPROVAL", "REJECTED"])
+    for (const run of [
+      (s) => s.transition("deal-1", "WON", closing, vendedor),
+      (s) => s.transition("deal-1", "stage-g", {}, vendedor),
+      (s) => s.updateDeal("deal-1", { stageId: "stage-g" }, vendedor),
+    ]) {
+      const { prisma, state } = mockPrisma({ stageId: "stage-n", deal: { need: ready.need }, quotes: [accepted({ approvalStatus })] });
+      await assert.rejects(run(service(prisma)), (e) => e instanceof ConflictException && APPROVAL.test(e.message));
+      assert.equal(state.deal.status, "OPEN");
+      assert.equal(state.deal.stageId, "stage-n");
+    }
+  const { prisma } = mockPrisma({ quotes: [accepted({ approvalStatus: "PENDING_APPROVAL" })] });
+  assert.match((await service(prisma).previewTransition("deal-1", "WON", vendedor)).blocked, APPROVAL);
+  assert.equal((await service(prisma).previewTransition("deal-1", "WON", admin)).blocked, null);
+});
+
+test("CRM-105: aceptar → observar con motivo → reenviar → aprobar → el VENDEDOR gana, todo auditado", async () => {
+  const { prisma, state } = mockPrisma({ deal: { need: ready.need }, quotes: [accepted({ status: "SENT", sentAt: day("2026-10-01"), validUntil: future })] });
+  const s = service(prisma);
+  await s.acceptQuote("deal-1", "q0", { acceptedAt: day("2026-10-02"), acceptanceNote: "OC 55" }, vendedor);
+  assert.equal(state.quotes[0].approvalStatus, "PENDING_APPROVAL");
+  await assert.rejects(s.requestWinApproval("deal-1", "q0", vendedor), ConflictException); // ya pedida
+  await assert.rejects(s.approveWin("deal-1", "q0", {}, vendedor), ForbiddenException);
+  await assert.rejects(s.rejectWinApproval("deal-1", "q0", { reason: "x" }, vendedor), ForbiddenException);
+  await s.rejectWinApproval("deal-1", "q0", { reason: "Falta el RUC" }, admin);
+  assert.deepEqual([state.deal.status, state.quotes[0].approvalStatus, state.quotes[0].approvalNote], ["OPEN", "REJECTED", "Falta el RUC"]);
+  await assert.rejects(s.approveWin("deal-1", "q0", {}, admin), ConflictException); // ya no está pendiente
+  await assert.rejects(s.transition("deal-1", "WON", closing, vendedor), APPROVAL);
+  await s.requestWinApproval("deal-1", "q0", vendedor);
+  assert.deepEqual([state.quotes[0].approvalStatus, state.quotes[0].approvalNote], ["PENDING_APPROVAL", null]);
+  await s.approveWin("deal-1", "q0", { note: "Correcto" }, admin);
+  assert.deepEqual(
+    [state.quotes[0].approvalStatus, state.quotes[0].approvedById, state.quotes[0].approvalNote, state.quotes[0].approvedAt instanceof Date],
+    ["APPROVED", "admin-1", "Correcto", true],
+  );
+  await s.transition("deal-1", "WON", closing, vendedor);
+  assert.equal(state.deal.status, "WON");
+  assert.deepEqual(
+    state.audit.map((a) => [a.action, a.userId]),
+    [
+      ["QUOTE_ACCEPTED", "user-1"],
+      ["DEAL_WIN_APPROVAL_REQUESTED", "user-1"],
+      ["DEAL_WIN_APPROVAL_REJECTED", "admin-1"],
+      ["DEAL_WIN_APPROVAL_REQUESTED", "user-1"],
+      ["DEAL_WIN_APPROVED", "admin-1"],
+      ["WON", "user-1"],
+    ],
+  );
+  assert.equal(state.audit[2].changes.reason, "Falta el RUC");
+});
+
+test("CRM-105: solo se aprueba una cotización aceptada del negocio, abierto", async () => {
+  const s = (options) => service(mockPrisma(options).prisma);
+  await assert.rejects(s({ quotes: [accepted({ status: "SENT" })] }).requestWinApproval("deal-1", "q0", vendedor), ConflictException);
+  await assert.rejects(s({ quotes: [] }).requestWinApproval("deal-1", "q9", vendedor), NotFoundException);
+  const pending = accepted({ approvalStatus: "PENDING_APPROVAL" });
+  for (const status of ["LOST", "REJECTED", "WON"])
+    await assert.rejects(s({ status, quotes: [pending] }).approveWin("deal-1", "q0", {}, admin), ConflictException);
+});
+
+test("CRM-105: registrar otra versión invalida la aprobación y la nueva vuelve a exigirla", async () => {
+  const { prisma, state } = mockPrisma({ deal: { need: ready.need }, quotes: [accepted({ version: 1, approvalStatus: "APPROVED", approvedById: "admin-1" })] });
+  const s = service(prisma);
+  await s.createQuote("deal-1", { requestKey: "k2", validUntil: future }, vendedor);
+  assert.deepEqual([state.quotes[0].status, state.quotes[0].approvalStatus, state.quotes[0].approvedById], ["SUPERSEDED", null, null]);
+  assert.deepEqual(actions(state), ["DEAL_WIN_APPROVAL_INVALIDATED", "QUOTE_SUPERSEDED", "QUOTE_SENT"]);
+  await s.acceptQuote("deal-1", "q1", { acceptedAt: day(todayEc), acceptanceNote: "OC 56" }, vendedor);
+  await assert.rejects(s.transition("deal-1", "WON", closing, vendedor), APPROVAL);
+  // La aprobación de v1 no sirve para v2: hay que aprobar ese quoteId.
+  await assert.rejects(s.approveWin("deal-1", "q0", {}, admin), ConflictException);
+  await s.approveWin("deal-1", "q1", {}, admin);
+  await s.transition("deal-1", "WON", closing, vendedor);
+  assert.equal(state.deal.status, "WON");
+});
+
+test("CRM-105: cambiar productos o descuentos invalida la aprobación aunque el total no cambie; guardar lo mismo, no", async () => {
+  const line = { productId: null, description: "Web", quantity: 1, unitPrice: 100, taxRate: 15, discountRate: 0 };
+  const options = () => ({ items: [line], quotes: [accepted({ approvalStatus: "APPROVED", approvedById: "admin-1" })] });
+  const same = mockPrisma(options());
+  await service(same.prisma).saveItems("deal-1", [{ ...line, quantity: "1.00", unitPrice: "100" }], vendedor);
+  assert.equal(same.state.quotes[0].approvalStatus, "APPROVED");
+  for (const changed of [
+    { ...line, description: "Tienda" },
+    { ...line, unitPrice: 200, discountRate: 50 },
+    { ...line, quantity: 2 },
+  ]) {
+    const { prisma, state } = mockPrisma(options());
+    await service(prisma).saveItems("deal-1", [changed], vendedor);
+    assert.deepEqual([state.quotes[0].approvalStatus, state.quotes[0].approvedById], [null, null]);
+    assert.ok(actions(state).includes("DEAL_WIN_APPROVAL_INVALIDATED"));
+    await assert.rejects(service(prisma).transition("deal-1", "WON", closing, vendedor));
+    assert.equal(state.deal.status, "OPEN");
+  }
+});
+
+test("CRM-105: un ADMIN cierra sin aprobación previa y su cierre queda como aprobación", async () => {
+  for (const approvalStatus of [null, "PENDING_APPROVAL", "REJECTED"]) {
+    const { prisma, state } = mockPrisma({ deal: { need: ready.need }, quotes: [accepted({ approvalStatus })] });
+    await service(prisma).transition("deal-1", "WON", closing, admin);
+    assert.deepEqual([state.deal.status, state.quotes[0].approvalStatus, state.quotes[0].approvedById], ["WON", "APPROVED", "admin-1"]);
+    assert.deepEqual(actions(state), ["DEAL_WIN_APPROVED", "WON"]);
+    assert.ok(state.audit[1].changes.approvedBy);
+  }
+  // Ya aprobada no se vuelve a aprobar, y sin la aceptación del cliente tampoco gana un ADMIN.
+  const ready2 = mockPrisma({ deal: { need: ready.need }, quotes: [accepted({ approvalStatus: "APPROVED" })] });
+  await service(ready2.prisma).transition("deal-1", "WON", closing, admin);
+  assert.deepEqual(actions(ready2.state), ["WON"]);
+  const sent = mockPrisma({ deal: { need: ready.need }, quotes: [accepted({ status: "SENT" })] });
+  assert.deepEqual(await codesOf(service(sent.prisma).transition("deal-1", "WON", closing, admin)), ["ACCEPTANCE"]);
+});
+
+test("CRM-105: pedir la aprobación avisa por correo a los ADMIN activos; si el correo falla, la petición queda", async () => {
+  const { prisma, state } = mockPrisma({ quotes: [accepted()] });
+  const sent = [];
+  let where;
+  prisma.user.findMany = async (args) => ((where = args.where), [{ name: "Admin Uno", email: "admin@example.com" }, { name: "Admin Dos", email: "dos@example.com" }]);
+  const mailer = { sendWinApprovalRequest: async (...args) => void sent.push(args) };
+  await new PipelineService(prisma, undefined, mailer).requestWinApproval("deal-1", "q0", vendedor);
+  assert.deepEqual(where, { role: "ADMIN", active: true, activatedAt: { not: null }, id: { not: "user-1" } });
+  assert.deepEqual(sent.map(([to, ...rest]) => [to.email, ...rest]), [
+    ["admin@example.com", "Vendedor Uno", "Contrato", "COT-000001", "/pipeline/deal-1"],
+    ["dos@example.com", "Vendedor Uno", "Contrato", "COT-000001", "/pipeline/deal-1"],
+  ]);
+  state.quotes[0].approvalStatus = null;
+  const broken = { sendWinApprovalRequest: async () => { throw new Error("SMTP caído"); } };
+  const failing = new PipelineService(prisma, undefined, broken);
+  const warnings = [];
+  failing.logger.warn = (message) => warnings.push(message);
+  await failing.requestWinApproval("deal-1", "q0", vendedor);
+  assert.equal(state.quotes[0].approvalStatus, "PENDING_APPROVAL");
+  prisma.user.findMany = async () => { throw new Error("base caída"); };
+  state.quotes[0].approvalStatus = null;
+  await failing.requestWinApproval("deal-1", "q0", vendedor);
+  assert.equal(state.quotes[0].approvalStatus, "PENDING_APPROVAL");
+  assert.equal(warnings.length, 2);
+});
+
+test("CRM-105: /cotizaciones filtra las aceptadas pendientes de aprobación de negocios abiertos", async () => {
+  const { prisma } = mockPrisma();
+  let where;
+  prisma.quote.findMany = async (args) => ((where = args.where), []);
+  prisma.quote.count = async () => 0;
+  prisma.$transaction = (operations) => Promise.all(operations);
+  await service(prisma).listQuotes({ page: 1, limit: 10, approval: "PENDING_APPROVAL" }, vendedor);
+  assert.deepEqual(where.deal, { ownerId: "user-1" });
+  assert.deepEqual(where.AND, [{ status: "ACCEPTED", approvalStatus: "PENDING_APPROVAL", deal: { status: "OPEN" } }]);
 });

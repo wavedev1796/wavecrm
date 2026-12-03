@@ -15,6 +15,7 @@ import { CurrentUser } from "../auth/auth.decorators";
 import type { JwtPayload } from "../auth/auth.service";
 import {
   AcceptQuoteDto,
+  ApproveWinDto,
   BoardQueryDto,
   CreatePaymentDto,
   CreateQuoteDto,
@@ -22,6 +23,7 @@ import {
   ListQuotesDto,
   ListProductsDto,
   RejectQuoteDto,
+  RejectWinApprovalDto,
   ListDealsDto,
   CreateDealActivityDto,
   CreateDealDto,
@@ -118,29 +120,25 @@ export class PipelineController {
   @Delete("stages/:id") deleteStage(@Param("id") id: string) {
     return this.service.deleteStage(id);
   }
-  @Get("deals/board") board(@Query() query: BoardQueryDto): Promise<unknown> {
-    if (query.column && query.pipelineId)
-      return query.channel || query.priority
-        ? this.service.boardColumn(query.pipelineId, query.column, query.page, query)
-        : this.service.boardColumn(query.pipelineId, query.column, query.page);
-    return query.channel || query.priority
-      ? this.service.board(query.pipelineId, query)
-      : this.service.board(query.pipelineId);
+  @Get("deals/board") board(@Query() query: BoardQueryDto, @CurrentUser() user: JwtPayload): Promise<unknown> {
+    return query.column && query.pipelineId
+      ? this.service.boardColumn(query.pipelineId, query.column, query.page, actor(user), query)
+      : this.service.board(query.pipelineId, actor(user), query);
   }
-  @Get("deals") listDeals(@Query() query: ListDealsDto): Promise<unknown> {
-    return this.service.listDeals(query);
+  @Get("deals") listDeals(@Query() query: ListDealsDto, @CurrentUser() user: JwtPayload): Promise<unknown> {
+    return this.service.listDeals(query, actor(user));
   }
   @Post("deals/rejected/delete") @HttpCode(200) deleteRejected(
     @Body() dto: DeleteDealsDto,
     @CurrentUser() user: JwtPayload,
   ) {
-    return this.service.deleteRejected(dto.ids, user.sub);
+    return this.service.deleteRejected(dto.ids, actor(user));
   }
   @Post("deals") createDeal(
     @Body() dto: CreateDealDto,
     @CurrentUser() user: JwtPayload,
   ): Promise<unknown> {
-    return this.service.createDeal(dto, user.sub);
+    return this.service.createDeal(dto, actor(user));
   }
   @Put("deals/:id/items") saveItems(
     @Param("id") id: string,
@@ -172,6 +170,29 @@ export class PipelineController {
   ): Promise<unknown> {
     return this.service.rejectQuote(id, quoteId, dto, actor(user));
   }
+  @Post("deals/:id/quotes/:quoteId/approval") @HttpCode(200) requestWinApproval(
+    @Param("id") id: string,
+    @Param("quoteId") quoteId: string,
+    @CurrentUser() user: JwtPayload,
+  ): Promise<unknown> {
+    return this.service.requestWinApproval(id, quoteId, actor(user));
+  }
+  @Post("deals/:id/quotes/:quoteId/approval/approve") @HttpCode(200) approveWin(
+    @Param("id") id: string,
+    @Param("quoteId") quoteId: string,
+    @Body() dto: ApproveWinDto,
+    @CurrentUser() user: JwtPayload,
+  ): Promise<unknown> {
+    return this.service.approveWin(id, quoteId, dto, actor(user));
+  }
+  @Post("deals/:id/quotes/:quoteId/approval/reject") @HttpCode(200) rejectWinApproval(
+    @Param("id") id: string,
+    @Param("quoteId") quoteId: string,
+    @Body() dto: RejectWinApprovalDto,
+    @CurrentUser() user: JwtPayload,
+  ): Promise<unknown> {
+    return this.service.rejectWinApproval(id, quoteId, dto, actor(user));
+  }
   @Get("deals/:id/transition") previewTransition(
     @Param("id") id: string,
     @Query() query: TransitionQueryDto,
@@ -190,14 +211,14 @@ export class PipelineController {
     @Body() dto: CreateDealActivityDto,
     @CurrentUser() user: JwtPayload,
   ): Promise<unknown> {
-    return this.service.createActivity(id, dto, user.sub);
+    return this.service.createActivity(id, dto, actor(user));
   }
   @Patch("deals/:id/activities/:activityId/complete") completeActivity(
     @Param("id") id: string,
     @Param("activityId") activityId: string,
     @CurrentUser() user: JwtPayload,
   ): Promise<unknown> {
-    return this.service.completeActivity(id, activityId, user.sub);
+    return this.service.completeActivity(id, activityId, actor(user));
   }
   @Post("deals/:id/payments") addPayment(
     @Param("id") id: string,
@@ -241,8 +262,8 @@ export class PipelineController {
   ): Promise<unknown> {
     return this.service.transition(id, "REOPEN", dto, actor(user));
   }
-  @Get("deals/:id") getDeal(@Param("id") id: string): Promise<unknown> {
-    return this.service.findDeal(id);
+  @Get("deals/:id") getDeal(@Param("id") id: string, @CurrentUser() user: JwtPayload): Promise<unknown> {
+    return this.service.findDeal(id, actor(user));
   }
   @Patch("deals/:id/move") moveDeal(
     @Param("id") id: string,

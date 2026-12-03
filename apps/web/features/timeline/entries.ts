@@ -14,7 +14,14 @@ const reason = (value: string | null | undefined) => (value ? TABLERO.motivo(val
 
 /** Título y nota de cada evento del AuditLog: cierres, reapertura, propuestas y borrado. */
 const EVENTS: Record<string, (c: EventChanges) => [string, string | null]> = {
-  WON: (c) => [texto.ganado(c.quoteNumber ?? ""), c.paymentConfirmed ? texto.pagoComprobado : null],
+  WON: (c) => [
+    texto.ganado(c.quoteNumber ?? ""),
+    notes(c.paymentConfirmed && texto.pagoComprobado, c.approvedBy && texto.aprobadoPor(c.approvedBy)),
+  ],
+  DEAL_WIN_APPROVAL_REQUESTED: (c) => [texto.aprobacion.pedida(c.quoteNumber ?? ""), null],
+  DEAL_WIN_APPROVED: (c) => [texto.aprobacion.concedida(c.quoteNumber ?? ""), c.note ?? null],
+  DEAL_WIN_APPROVAL_REJECTED: (c) => [texto.aprobacion.observada(c.quoteNumber ?? ""), reason(c.reason)],
+  DEAL_WIN_APPROVAL_INVALIDATED: (c) => [texto.aprobacion.invalidada(c.quoteNumber ?? ""), texto.aprobacion.invalidadaPor],
   PAYMENT_ADDED: (c) => [texto.abonoRegistrado(formatMoney(c.amount ?? 0)), notes(c.paidAt && texto.pagadoEl(formatDay(c.paidAt)), c.note)],
   PAYMENT_DELETED: (c) => [texto.abonoBorrado(formatMoney(c.amount ?? 0)), notes(c.paidAt && texto.pagadoEl(formatDay(c.paidAt)), c.note)],
   BILLING_SENT: (c) => [texto.facturacion.enviada(c.sequential ?? ""), null],

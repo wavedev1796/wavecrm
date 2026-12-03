@@ -4,7 +4,7 @@ import { Pagination } from "@/components/data/pagination";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Table } from "@/components/ui/table";
-import { ESTADO_COTIZACION } from "@/content/catalogos";
+import { APROBACION_CIERRE, ESTADO_COTIZACION } from "@/content/catalogos";
 import { COMUN } from "@/content/comun";
 import { LISTADO_COTIZACIONES as texto } from "@/content/cotizaciones";
 import { authenticatedApi } from "@/lib/authenticated-api";
@@ -13,7 +13,7 @@ import type { ListParams } from "@/lib/list-params";
 import type { DealStatus } from "@wave/shared";
 import type { Quote } from "../pipeline/types";
 import { QuoteResolution } from "./quote-resolution";
-import { quoteTone } from "./quote-tone";
+import { APPROVAL_TONE, quoteTone } from "./quote-tone";
 
 export type QuoteRow = Omit<Quote, "items"> & {
   deal: {
@@ -83,6 +83,8 @@ function QuoteRowView({ quote }: Readonly<{ quote: QuoteRow }>) {
     deal.company?.name || [deal.contact?.firstName, deal.contact?.lastName].filter(Boolean).join(" ") || COMUN.sinDato;
   // El API solo resuelve versiones enviadas de negocios abiertos; el resto no muestra botones.
   const open = quote.status === "SENT" && deal.status === "OPEN";
+  // Fuera de una aceptada de un negocio abierto la aprobación ya no decide nada.
+  const approval = quote.status === "ACCEPTED" && deal.status === "OPEN" ? quote.approvalStatus : null;
   return (
     <tr>
       <td>
@@ -94,7 +96,10 @@ function QuoteRowView({ quote }: Readonly<{ quote: QuoteRow }>) {
         </span>
       </td>
       <td>{client}</td>
-      <td><Badge tone={quoteTone(quote.status)}>{ESTADO_COTIZACION[quote.status]}</Badge></td>
+      <td>
+        <Badge tone={quoteTone(quote.status)}>{ESTADO_COTIZACION[quote.status]}</Badge>
+        {approval && <> <Badge tone={APPROVAL_TONE[approval]}>{APROBACION_CIERRE[approval]}</Badge></>}
+      </td>
       <td>{day(quote.sentAt)}</td>
       <td>{day(quote.validUntil)}</td>
       <td className="quote-cell-total">{formatMoney(quote.total, deal.currency)}</td>

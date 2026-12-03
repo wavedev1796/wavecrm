@@ -81,7 +81,7 @@ test("CRM-13: traduce la cédula duplicada a 409", async () => {
 test("CRM-13: consultar o editar un contacto inexistente responde 404", async () => {
   const contacts = new ContactsService(prismaFor("contact", null));
 
-  await assert.rejects(contacts.findOne("missing"), NotFoundException);
+  await assert.rejects(contacts.findOne("missing", { id: "u1", role: "ADMIN" }), NotFoundException);
   await assert.rejects(
     contacts.update("missing", { city: "Quito" }),
     NotFoundException,
@@ -100,7 +100,11 @@ test("la ficha devuelve el contacto y borrarlo usa su id", async () => {
   const findUnique = prisma.contact.findUnique;
   prisma.contact.findUnique = async (args) => ((query = args), findUnique(args));
 
-  assert.equal((await contacts.findOne("contact-1")).firstName, "Ana");
+  // CRM-105: la ficha es de todos, pero un VENDEDOR ve en ella solo sus negocios.
+  await contacts.findOne("contact-1", { id: "u1", role: "ADMIN" });
+  assert.deepEqual(query.include.deals.where, {});
+  assert.equal((await contacts.findOne("contact-1", { id: "u1", role: "VENDEDOR" })).firstName, "Ana");
+  assert.deepEqual(query.include.deals.where, { ownerId: "u1" });
   const deals = query.include.deals.select;
   assert.deepEqual([deals.closedAt, deals.lossReason, deals.stageHistory.take], [true, true, 1]);
   // P13: los productos de cada negocio, para la tarjeta «Productos comprados».

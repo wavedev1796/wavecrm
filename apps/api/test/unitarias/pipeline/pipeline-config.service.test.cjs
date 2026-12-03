@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   NotFoundException,
   ServiceUnavailableException,
 } = require("@nestjs/common");
@@ -19,6 +20,9 @@ const {
 const vendedor = { id: "u1", role: "VENDEDOR" };
 // P1: un negocio de los dobles (sin etapa ni actividades) no está en riesgo.
 const calm = { idleDays: 0, atRisk: false };
+// CRM-105: la tarjeta trae además la aprobación de su cotización aceptada.
+const card = { ...calm, approvalStatus: null };
+const admin = { id: "a1", role: "ADMIN" };
 
 /** Un delete de un registro que no existe: Prisma lanza P2025. */
 const missing = {
@@ -185,15 +189,17 @@ test("eliminar etapa exige que no tenga negocios ni historial", async () => {
 
 test("listado de negocios: búsqueda sin mayúsculas, página y total de páginas", async () => {
   const { service, called } = mockPrisma({ deal: { findMany: [{ id: "d1" }], count: 21 } });
-  const result = await service.listDeals({ page: 2, limit: 10, search: "andina" });
+  const result = await service.listDeals({ page: 2, limit: 10, search: "andina", ownerId: "u2" }, vendedor);
   assert.deepEqual(result.meta, { page: 2, limit: 10, total: 21, totalPages: 3 });
   const query = called("deal.findMany")[0];
   assert.deepEqual(query.where.title, { contains: "andina", mode: "insensitive" });
   assert.equal(query.skip, 10);
+  // CRM-105: el filtro por otro responsable no abre los suyos ni devuelve los propios.
+  assert.deepEqual([query.where.ownerId, query.where.AND], ["u2", [{ ownerId: "u1" }]]);
 });
 
 test("el tablero de un pipeline inexistente responde 404", async () => {
-  await assert.rejects(mockPrisma().service.board("nope"), NotFoundException);
+  await assert.rejects(mockPrisma().service.board("nope", admin), NotFoundException);
 });
 
 test("crear negocio: responsable activo, por defecto quien lo crea, y primer movimiento", async () => {
@@ -202,7 +208,7 @@ test("crear negocio: responsable activo, por defecto quien lo crea, y primer mov
     stage: { findUnique: { id: "s1", pipelineId: "p1", probability: 10, position: 1, requirements: [] }, findMany: [] },
   };
   await assert.rejects(
-    mockPrisma(stage).service.createDeal(dto, "u1"),
+    mockPrisma(stage).service.createDeal(dto, vendedor),
     /responsable activo/,
   );
   const { service, called } = mockPrisma({
@@ -210,8 +216,11 @@ test("crear negocio: responsable activo, por defecto quien lo crea, y primer mov
     user: { findFirst: { id: "u1" } },
     deal: { create: ({ data }) => ({ id: "d1", ...data }) },
   });
-  const deal = await service.createDeal(dto, "u1");
+  const deal = await service.createDeal(dto, vendedor);
   assert.equal(deal.ownerId, "u1");
+  // CRM-105: solo un ADMIN lo pone a nombre de otra persona.
+  await assert.rejects(service.createDeal({ ...dto, ownerId: "u2" }, vendedor), ForbiddenException);
+  assert.equal((await service.createDeal({ ...dto, ownerId: "u2" }, admin)).ownerId, "u2");
   assert.deepEqual(called("dealStageHistory.create")[0].data, {
     dealId: "d1",
     fromStageId: null,
@@ -228,7 +237,7 @@ test("editar negocio: 404 y no deja el negocio sin contacto ni empresa", async (
   );
   const { service } = mockPrisma({
     deal: {
-      findUnique: { id: "d1", status: "OPEN", contactId: "c1", companyId: null, _count: { items: 0 } },
+      findFirst: { id: "d1", status: "OPEN", contactId: "c1", companyId: null, _count: { items: 0 } },
     },
   });
   await assert.rejects(
@@ -239,18 +248,18 @@ test("editar negocio: 404 y no deja el negocio sin contacto ni empresa", async (
 
 test("eliminar, ver ficha e historial de un negocio", async () => {
   await assert.rejects(mockPrisma({ deal: missing }).service.deleteDeal("d1", vendedor), NotFoundException);
-  await assert.rejects(mockPrisma().service.findDeal("d1"), NotFoundException);
+  await assert.rejects(mockPrisma().service.findDeal("d1", vendedor), NotFoundException);
   await assert.rejects(mockPrisma({ deal: { count: 0 } }).service.history("d1", vendedor), NotFoundException);
 
   const { service, called } = mockPrisma({
-    deal: { findUnique: { id: "d1", title: "Cuenta", status: "OPEN", value: "40", items: [], payments: [] }, count: 1 },
+    deal: { findFirst: { id: "d1", title: "Cuenta", status: "OPEN", value: "40", items: [], payments: [] }, count: 1 },
     billingHandoff: { findMany: [] },
     dealStageHistory: { findMany: [{ id: "h1" }] },
   });
   await service.deleteDeal("d1", vendedor);
   assert.equal(called("deal.delete").length, 1);
   // P1: la ficha suma los días sin actividad; sin etapa ni actividades no alerta.
-  assert.deepEqual(await service.findDeal("d1"), {
+  assert.deepEqual(await service.findDeal("d1", vendedor), {
     id: "d1",
     title: "Cuenta",
     status: "OPEN",
@@ -272,13 +281,13 @@ test("eliminar, ver ficha e historial de un negocio", async () => {
 
 test("completar actividad: solo una pendiente y con fecha de cierre", async () => {
   await assert.rejects(
-    mockPrisma({ activity: { findFirst: { status: "COMPLETED" } } }).service.completeActivity("d1", "a1", "u1"),
+    mockPrisma({ activity: { findFirst: { status: "COMPLETED" } } }).service.completeActivity("d1", "a1", vendedor),
     ConflictException,
   );
   const { service, called } = mockPrisma({
     activity: { findFirst: { status: "PENDING" }, update: ({ data }) => data },
   });
-  const done = await service.completeActivity("d1", "a1", "u1");
+  const done = await service.completeActivity("d1", "a1", vendedor);
   assert.equal(done.status, "COMPLETED");
   assert.ok(done.completedAt instanceof Date);
   assert.equal(called("auditLog.create")[0].data.userId, "u1");
@@ -314,9 +323,9 @@ test("el controlador delega cada ruta en el servicio con el usuario del token", 
   c.createStage("p1", { name: "E" }, user);
   c.updateStage("s1", { name: "F" }, user);
   c.deleteStage("s1");
-  c.board({ pipelineId: "p1" });
-  c.board({ pipelineId: "p1", column: "LOST", page: 2 });
-  c.listDeals({ page: 1 });
+  c.board({ pipelineId: "p1" }, user);
+  c.board({ pipelineId: "p1", column: "LOST", page: 2 }, user);
+  c.listDeals({ page: 1 }, user);
   c.createDeal({ title: "N" }, user);
   c.saveItems("d1", { items: [] }, user);
   c.previewTransition("d1", { to: "s2" }, user);
@@ -326,7 +335,11 @@ test("el controlador delega cada ruta en el servicio con el usuario del token", 
   c.win("d1", { closedAt: undefined }, user);
   c.lose("d1", { lossReason: "NEGOTIATION" }, user);
   c.reopen("d1", { reason: "Error" }, user);
-  c.getDeal("d1");
+  c.getDeal("d1", user);
+  c.requestWinApproval("d1", "q1", user);
+  c.approveWin("d1", "q1", { note: "Correcto" }, user);
+  c.rejectWinApproval("d1", "q1", { reason: "Falta RUC" }, user);
+  c.deleteRejected({ ids: ["d1"] }, user);
   c.moveDeal("d1", { stageId: "s2" }, user);
   c.updateDeal("d1", { title: "M" }, user);
   c.deleteDeal("d1", user);
@@ -336,7 +349,8 @@ test("el controlador delega cada ruta en el servicio con el usuario del token", 
       "listOwners", "listPipelines", "createPipeline", "updatePipeline", "deletePipeline",
       "createStage", "updateStage", "deleteStage", "board", "boardColumn", "listDeals", "createDeal",
       "saveItems", "previewTransition", "history", "createActivity", "completeActivity",
-      "transition", "transition", "transition", "findDeal", "transition", "updateDeal", "deleteDeal",
+      "transition", "transition", "transition", "findDeal",
+      "requestWinApproval", "approveWin", "rejectWinApproval", "deleteRejected", "transition", "updateDeal", "deleteDeal",
     ],
   );
   // Ganar, perder, reabrir y mover pasan por la misma transición, con el rol del token.
@@ -352,8 +366,10 @@ test("el controlador delega cada ruta en el servicio con el usuario del token", 
   );
   assert.deepEqual(calls.find(([n]) => n === "previewTransition"), ["previewTransition", "d1", "s2", actor]);
   assert.deepEqual(calls.find(([n]) => n === "history"), ["history", "d1", actor]);
-  assert.deepEqual(calls.find(([n]) => n === "board"), ["board", "p1"]);
-  assert.deepEqual(calls.find(([n]) => n === "boardColumn"), ["boardColumn", "p1", "LOST", 2]);
+  assert.deepEqual(calls.find(([n]) => n === "board"), ["board", "p1", actor, { pipelineId: "p1" }]);
+  assert.deepEqual(calls.find(([n]) => n === "boardColumn"), ["boardColumn", "p1", "LOST", 2, actor, { pipelineId: "p1", column: "LOST", page: 2 }]);
+  for (const name of ["findDeal", "listDeals", "createDeal", "deleteRejected", "createActivity", "completeActivity", "requestWinApproval", "approveWin", "rejectWinApproval"])
+    assert.deepEqual(calls.find(([n]) => n === name).at(-1), actor, name);
 });
 
 const boardStages = [
@@ -375,16 +391,16 @@ test("el tablero trae 10 tarjetas por columna con la cantidad y el valor de toda
       findMany: ({ where }) => [{ id: where.stageId ?? where.status }],
     },
   });
-  const board = await service.board("p1");
+  const board = await service.board("p1", admin);
   // Los rechazados no cuentan en ninguna etapa: solo en las métricas (papelera).
   assert.deepEqual(
     board.stages.map((s) => [s.id, s.count, s.value, s.deals]),
     [
-      ["s1", 12, "1200.10", [{ id: "s1", ...calm }]],
-      ["s2", 1, "50.00", [{ id: "s2", ...calm }]],
+      ["s1", 12, "1200.10", [{ id: "s1", ...card }]],
+      ["s2", 1, "50.00", [{ id: "s2", ...card }]],
     ],
   );
-  assert.deepEqual(board.lost, { count: 2, value: "999.00", deals: [{ id: "LOST", ...calm }] });
+  assert.deepEqual(board.lost, { count: 2, value: "999.00", deals: [{ id: "LOST", ...card }] });
   assert.deepEqual(board.metrics.rejected, { count: 4, value: "40.00" });
   const pages = called("deal.findMany");
   assert.deepEqual(pages[0].where, { pipelineId: "p1", stageId: "s1", status: { in: ["OPEN", "WON"] } });
@@ -404,7 +420,7 @@ test("los perdidos van a su columna y no suman al valor abierto ni al ganado", a
       findMany: [],
     },
   });
-  const { metrics, stages } = await service.board("p1");
+  const { metrics, stages } = await service.board("p1", admin);
   assert.deepEqual(metrics, {
     open: { count: 3, value: "300.00" },
     won: { count: 0, value: "0.00" },
@@ -416,11 +432,37 @@ test("los perdidos van a su columna y no suman al valor abierto ni al ganado", a
 
 test("ver más pide la página siguiente de una columna con el mismo filtro y orden", async () => {
   const { service, called } = mockPrisma({ deal: { findMany: [{ id: "d11" }] } });
-  assert.deepEqual(await service.boardColumn("p1", "LOST", 2), { deals: [{ id: "d11", ...calm }], page: 2 });
+  assert.deepEqual(await service.boardColumn("p1", "LOST", 2, admin), { deals: [{ id: "d11", ...card }], page: 2 });
   const query = called("deal.findMany")[0];
   assert.deepEqual(query.where, { pipelineId: "p1", status: "LOST" });
   assert.deepEqual([query.skip, query.take], [10, 10]);
   assert.deepEqual(query.orderBy, [{ updatedAt: "desc" }, { id: "asc" }]);
-  await service.boardColumn("p1", "s1", 1);
+  await service.boardColumn("p1", "s1", 1, admin);
   assert.deepEqual(called("deal.findMany")[1].where, { pipelineId: "p1", stageId: "s1", status: { in: ["OPEN", "WON"] } });
+});
+
+test("CRM-105: el tablero de un VENDEDOR acota columnas, cantidades y métricas a lo suyo, con o sin filtros", async () => {
+  const { service, called } = mockPrisma({
+    pipeline: { findUnique: { id: "p1" } },
+    stage: { findMany: boardStages },
+    deal: { groupBy: [], findMany: [{ id: "d1", status: "OPEN", quotes: [{ approvalStatus: "PENDING_APPROVAL" }] }] },
+  });
+  const pending = { AND: [{ status: "OPEN", quotes: { some: { status: "ACCEPTED", approvalStatus: "PENDING_APPROVAL" } } }] };
+  const board = await service.board("p1", vendedor, { channel: "WEB", approval: "PENDING_APPROVAL" });
+  const scope = { pipelineId: "p1", ownerId: "u1", channel: "WEB", ...pending };
+  assert.deepEqual(called("deal.groupBy")[0].where, scope);
+  assert.deepEqual(called("deal.findMany")[0].where, { ...scope, stageId: "s1", status: { in: ["OPEN", "WON"] } });
+  assert.deepEqual(called("deal.findMany").at(-1).where, { ...scope, status: "LOST" });
+  // Las etapas no llevan los filtros de los negocios: con uno puesto el tablero respondía 500.
+  assert.deepEqual(called("stage.findMany")[0].where, { pipelineId: "p1" });
+  assert.equal(board.stages[0].deals[0].approvalStatus, "PENDING_APPROVAL");
+  await service.boardColumn("p1", "s1", 2, vendedor, { approval: "PENDING_APPROVAL" });
+  assert.equal(called("deal.findMany").at(-1).where.ownerId, "u1");
+});
+
+test("CRM-105: la aprobación de un negocio cerrado no se muestra en su tarjeta", async () => {
+  const { service } = mockPrisma({
+    deal: { findMany: [{ id: "d1", status: "LOST", quotes: [{ approvalStatus: "PENDING_APPROVAL" }] }] },
+  });
+  assert.equal((await service.boardColumn("p1", "LOST", 1, admin)).deals[0].approvalStatus, null);
 });

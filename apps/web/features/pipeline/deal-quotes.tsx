@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState, useTransition, type FormEvent, type RefObject } from "react";
 import Link from "next/link";
-import { BadgeCheck, FileDown, FilePlus2, FileText, Send, X } from "lucide-react";
+import { BadgeCheck, FileDown, FilePlus2, FileText, MessageSquareWarning, Send, X } from "lucide-react";
 import { Field } from "@/components/form/form-field";
 import { FormDialog } from "@/components/form/form-dialog";
 import { Alert } from "@/components/ui/alert";
@@ -9,33 +9,46 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { ESTADO_COTIZACION } from "@/content/catalogos";
+import { APROBACION_CIERRE, ESTADO_COTIZACION } from "@/content/catalogos";
 import { NEGOCIO } from "@/content/pipeline";
-import { formatDay, formatMoney } from "@/lib/format";
-import { quoteTone } from "../quotes/quote-tone";
-import { acceptQuoteAction, createQuoteAction } from "./actions";
+import { formatDate, formatDay, formatMoney } from "@/lib/format";
+import { APPROVAL_TONE, quoteTone } from "../quotes/quote-tone";
+import { acceptQuoteAction, createQuoteAction, decideWinAction, requestWinApprovalAction } from "./actions";
 import { todayEcuador } from "./deal-validation";
 import { itemTotals, lineTotal } from "./item-totals";
 import type { DealDetail, Quote } from "./types";
 
 const texto = NEGOCIO.propuestas;
+const cierre = NEGOCIO.aprobacion;
 type Result = { error?: string; data?: unknown };
 type Waiting = { key: string; message: string; dialog: RefObject<HTMLDialogElement | null> };
-/** Huella de las propuestas: cambia al registrar una versión o al aceptarla. */
-const quotesKey = (quotes: readonly Pick<Quote, "id" | "status">[]) => quotes.map((quote) => quote.id + ":" + quote.status).join();
+/** Huella de las propuestas: cambia al registrar una versión, al aceptarla o al decidir su aprobación. */
+const quotesKey = (quotes: readonly Pick<Quote, "id" | "status" | "approvalStatus">[]) =>
+  quotes.map((quote) => quote.id + ":" + quote.status + ":" + (quote.approvalStatus ?? "")).join();
 
 /** Historial compacto; aceptación y creación de versión se abren en formularios separados. */
 export function DealQuotes({
   deal,
   locked,
   hasUnsavedItems = false,
-}: Readonly<{ deal: DealDetail; locked: boolean; hasUnsavedItems?: boolean }>) {
+  isAdmin = false,
+}: Readonly<{ deal: DealDetail; locked: boolean; hasUnsavedItems?: boolean; isAdmin?: boolean }>) {
   const [feedback, setFeedback] = useState<{ tone: "error" | "success"; message: string } | null>(null);
   const [pending, startTransition] = useTransition();
   const requestKey = useRef<string | null>(null);
   const createDialog = useRef<HTMLDialogElement>(null);
   const acceptDialog = useRef<HTMLDialogElement>(null);
+  const decideDialog = useRef<HTMLDialogElement>(null);
+  const [decision, setDecision] = useState<"approve" | "reject">("approve");
   const sent = deal.quotes.find((quote) => quote.status === "SENT");
+  // CRM-105: la aprobación solo decide algo mientras el negocio sigue abierto.
+  const accepted = locked ? undefined : deal.quotes.find((quote) => quote.status === "ACCEPTED");
+  const approval = accepted?.approvalStatus;
+  const openDecision = (next: "approve" | "reject") => {
+    setFeedback(null);
+    setDecision(next);
+    decideDialog.current?.showModal();
+  };
   const previewItems = deal.items.map((item) => ({ ...item, quantity: Number(item.quantity), unitPrice: Number(item.unitPrice) }));
   const totals = itemTotals(previewItems);
   const customerName = deal.company?.name.trim() || [deal.contact?.firstName, deal.contact?.lastName].filter(Boolean).join(" ").trim();
@@ -76,6 +89,10 @@ export function DealQuotes({
     });
   };
 
+  const decisionText =
+    decision === "reject"
+      ? { title: cierre.observarTitulo, help: cierre.observarAyuda, label: cierre.motivo, submit: cierre.confirmarObservar, done: cierre.observada }
+      : { title: cierre.aprobarTitulo, help: cierre.aprobarAyuda, label: cierre.notaOpcional, submit: cierre.aprobar, done: cierre.aprobada };
   const day = (value?: string | null) => value ? formatDay(value) : "—";
   const quoteLineTotal = (line: { quantity: string; unitPrice: string; taxRate: number; discountRate?: number }) =>
     lineTotal({ ...line, quantity: Number(line.quantity), unitPrice: Number(line.unitPrice) });
@@ -104,6 +121,9 @@ export function DealQuotes({
                     <Badge tone={quoteTone(quote.status)}>
                       {ESTADO_COTIZACION[quote.status]}
                     </Badge>
+                    {quote.status === "ACCEPTED" && quote.approvalStatus && (
+                      <Badge tone={APPROVAL_TONE[quote.approvalStatus]}>{APROBACION_CIERRE[quote.approvalStatus]}</Badge>
+                    )}
                   </div>
                   <b className="quote-history-total">{formatMoney(quote.total)}</b>
                 </header>
@@ -118,6 +138,14 @@ export function DealQuotes({
                   {quote.acceptedAt && <div><dt>{texto.aceptada}</dt><dd>{day(quote.acceptedAt)}</dd></div>}
                 </dl>
                 {quote.acceptanceNote && <p className="quote-history-evidence"><b>{texto.evidencia}:</b> {quote.acceptanceNote}</p>}
+                {quote.status === "ACCEPTED" && quote.approvedAt && (
+                  <p className="quote-history-evidence">{cierre.aprobadaPor(quote.approvedBy?.name ?? cierre.sinAutor, formatDate(quote.approvedAt))}</p>
+                )}
+                {quote.status === "ACCEPTED" && quote.approvalNote && (
+                  <p className="quote-history-evidence">
+                    <b>{quote.approvalStatus === "REJECTED" ? cierre.motivo : cierre.nota}:</b> {quote.approvalNote}
+                  </p>
+                )}
                 {quote.items?.length ? (
                   <details className="quote-history-lines">
                     <summary>{texto.productos(quote.number)}</summary>
@@ -153,6 +181,33 @@ export function DealQuotes({
             <Button type="button" variant="secondary" onClick={() => acceptDialog.current?.showModal()}>
               <BadgeCheck aria-hidden />{texto.registrarAceptacion}
             </Button>
+          </div>
+        )}
+        {accepted && (
+          <div className="quote-next-action">
+            <div>
+              <span className="field-hint">{cierre.titulo(accepted.number)}</span>
+              <strong>{cierre.ayuda[approval ?? "SIN_PEDIR"]}</strong>
+              {/* Solicitar no abre diálogo: su error se ve aquí. */}
+              {!isAdmin && feedback?.tone === "error" && <Alert tone="error">{feedback.message}</Alert>}
+            </div>
+            {approval === "PENDING_APPROVAL" && isAdmin && (
+              <div className="row-actions">
+                <Button type="button" variant="secondary" disabled={busy} onClick={() => openDecision("reject")}>
+                  <MessageSquareWarning aria-hidden />{cierre.observar}
+                </Button>
+                <Button type="button" disabled={busy} onClick={() => openDecision("approve")}>
+                  <BadgeCheck aria-hidden />{cierre.aprobar}
+                </Button>
+              </div>
+            )}
+            {approval !== "PENDING_APPROVAL" && approval !== "APPROVED" && !isAdmin && (
+              <form onSubmit={run(() => requestWinApprovalAction(deal.id, accepted.id), cierre.solicitada, decideDialog)}>
+                <Button type="submit" variant="secondary" loading={busy}>
+                  <Send aria-hidden />{cierre.solicitar}
+                </Button>
+              </form>
+            )}
           </div>
         )}
       </Card>
@@ -239,6 +294,39 @@ export function DealQuotes({
           </form>
         )}
       </FormDialog>
+
+      {accepted && isAdmin && (
+        <FormDialog dialogRef={decideDialog} label={decisionText.title(accepted.number)} closeLabel={texto.cerrarDialogo}>
+          <form
+            key={decision}
+            className="deal-modal-form"
+            noValidate
+            aria-busy={busy}
+            onSubmit={run((form) => decideWinAction(deal.id, accepted.id, decision, form), decisionText.done, decideDialog)}
+          >
+            <header className="deal-dialog-header">
+              <span className="field-hint">{texto.titulo}</span>
+              <h2>{decisionText.title(accepted.number)}</h2>
+              <p>{decisionText.help}</p>
+            </header>
+            {feedback?.tone === "error" && <Alert tone="error">{feedback.message}</Alert>}
+            <div className="deal-modal-fields">
+              <Field id="quote-approvalNote" label={decisionText.label} required={decision === "reject"} icon="texto">
+                <textarea id="quote-approvalNote" name="approvalNote" className="input deal-textarea" maxLength={500} required={decision === "reject"} />
+              </Field>
+            </div>
+            <div className="deal-dialog-actions">
+              <Button type="button" variant="ghost" disabled={busy} onClick={() => decideDialog.current?.close()}>
+                <X aria-hidden />{texto.cancelar}
+              </Button>
+              <Button type="submit" loading={busy}>
+                {decision === "reject" ? <MessageSquareWarning aria-hidden /> : <BadgeCheck aria-hidden />}
+                {decisionText.submit}
+              </Button>
+            </div>
+          </form>
+        </FormDialog>
+      )}
     </>
   );
 }

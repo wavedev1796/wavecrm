@@ -10,6 +10,7 @@ import type {
   QuoteStatus,
   StageRequirement,
   UserRole,
+  WinApprovalStatus,
 } from "@wave/shared";
 
 // Etiquetas de los códigos de @wave/shared. `satisfies` obliga a cubrir cada código:
@@ -73,6 +74,13 @@ export const ESTADO_COTIZACION = {
   EXPIRED: "Vencida",
   SUPERSEDED: "Desactualizada",
 } as const satisfies Record<QuoteStatus, string>;
+
+/** CRM-105: visto bueno del ADMIN sobre la cotización aceptada, antes de cerrar como ganado. */
+export const APROBACION_CIERRE = {
+  PENDING_APPROVAL: "Pendiente de aprobación",
+  APPROVED: "Cierre aprobado",
+  REJECTED: "Cierre observado",
+} as const satisfies Record<WinApprovalStatus, string>;
 
 export const REQUISITO_ETAPA = {
   CONTACT: "Contacto identificable",

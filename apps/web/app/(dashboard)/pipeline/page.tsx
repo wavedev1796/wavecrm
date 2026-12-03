@@ -4,13 +4,13 @@ import { Alert } from "@/components/ui/alert";
 import { currentUser } from "@/lib/server-data";
 import { PipelineBoard } from "../../../features/pipeline/pipeline-board";
 import { PipelineSettings } from "../../../features/pipeline/pipeline-settings";
-import { dealFormOptions, get } from "../../../features/pipeline/data";
+import { assignableOwners, dealFormOptions, get } from "../../../features/pipeline/data";
 import type { Board } from "../../../features/pipeline/types";
 
 export default async function PipelinePage({
   searchParams,
 }: Readonly<{
-  searchParams?: Promise<{ pipelineId?: string; channel?: string; priority?: string }>;
+  searchParams?: Promise<{ pipelineId?: string; channel?: string; priority?: string; approval?: string }>;
 }>) {
   try {
     const params = await searchParams;
@@ -18,6 +18,7 @@ export default async function PipelinePage({
     if (params?.pipelineId) search.set("pipelineId", params.pipelineId);
     if (params?.channel) search.set("channel", params.channel);
     if (params?.priority) search.set("priority", params.priority);
+    if (params?.approval) search.set("approval", params.approval);
     const query = search.size ? "?" + search.toString() : "";
     // En paralelo: sin pipelineId el API abre el principal. Sin pipelines, el 404 del tablero no importa.
     const [options, board, me] = await Promise.allSettled([
@@ -27,8 +28,8 @@ export default async function PipelinePage({
     ]);
     if (options.status === "rejected") throw options.reason;
     // P11: lo que el API niega a un VENDEDOR (403) no se le muestra. Si no se sabe el rol, se asume VENDEDOR.
-    const isAdmin =
-      me.status === "fulfilled" && me.value?.role === "ADMIN";
+    const user = me.status === "fulfilled" ? me.value : null;
+    const isAdmin = user?.role === "ADMIN";
     if (!options.value.pipelines.length)
       return (
         <div className="pipeline-page">
@@ -44,8 +45,9 @@ export default async function PipelinePage({
         key={board.value.pipeline.id}
         {...board.value}
         {...options.value}
+        users={assignableOwners(options.value.users, user)}
         isAdmin={isAdmin}
-        filters={{ channel: params?.channel ?? "", priority: params?.priority ?? "" }}
+        filters={{ channel: params?.channel ?? "", priority: params?.priority ?? "", approval: params?.approval ?? "" }}
       />
     );
   } catch (error) {

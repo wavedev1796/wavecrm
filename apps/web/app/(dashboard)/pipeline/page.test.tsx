@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
 import { authenticatedApi } from "@/lib/authenticated-api";
+import { assignableOwners } from "../../../features/pipeline/data";
 import PipelinePage from "./page";
 vi.mock("@/lib/authenticated-api", () => ({
   authenticatedApi: vi.fn(),
@@ -81,4 +82,14 @@ test("un fallo de catalogos muestra un estado recuperable", async () => {
     "href",
     "/pipeline",
   );
+});
+
+test("CRM-105: a un VENDEDOR el formulario solo le ofrece su propio nombre; a un ADMIN, todos", () => {
+  const users = [
+    { id: "u1", name: "Zaith" },
+    { id: "u2", name: "Eduardo" },
+  ];
+  expect(assignableOwners(users, { id: "u1", role: "VENDEDOR" })).toEqual([users[0]]);
+  expect(assignableOwners(users, null)).toEqual([]);
+  expect(assignableOwners(users, { id: "u1", role: "ADMIN" })).toEqual(users);
 });

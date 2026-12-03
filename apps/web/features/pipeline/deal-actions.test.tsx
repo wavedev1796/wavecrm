@@ -121,3 +121,22 @@ test.each([["RETURNED", []], ["FAILED", ["RUC inválido"]]] as const)("con entre
   render(withHandoff(status, [...messages]));
   expect(screen.getByRole("button", { name: "Reversar" })).toBeInTheDocument();
 });
+
+test("CRM-105: un VENDEDOR gana solo con la aceptada aprobada; sin aceptada el modal la pide", () => {
+  const withQuote = (approvalStatus: "PENDING_APPROVAL" | "APPROVED" | "REJECTED" | null): DealDetail => ({
+    ...baseDeal,
+    quotes: [{ id: "q1", number: "COT-000001", status: "ACCEPTED", approvalStatus, subtotal: "120.00", tax: "15.00", total: "135.00", createdAt: "2026-10-05T12:00:00.000Z" }],
+  });
+  for (const status of [null, "PENDING_APPROVAL", "REJECTED"] as const) {
+    const { unmount } = view(withQuote(status));
+    const win = screen.getByRole("button", { name: "Ganar" });
+    expect(win).toBeDisabled();
+    expect(win).toHaveAccessibleDescription(/Requiere aprobación del administrador antes de cerrar como ganado/);
+    unmount();
+  }
+  for (const [deal, isAdmin] of [[withQuote("APPROVED"), false], [withQuote(null), true], [baseDeal, false]] as const) {
+    const { unmount } = view(deal, isAdmin);
+    expect(screen.getByRole("button", { name: "Ganar" })).toBeEnabled();
+    unmount();
+  }
+});

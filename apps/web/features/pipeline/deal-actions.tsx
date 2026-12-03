@@ -53,6 +53,9 @@ export function DealActions({ deal, canReopen, billingHandoff, ...options }: Rea
   };
   const acciones = NEGOCIO.acciones;
   const open = deal.status === "OPEN";
+  // CRM-105: con la cotización aceptada y sin aprobar, un VENDEDOR no gana (el API responde 409).
+  const accepted = deal.quotes.find((quote) => quote.status === "ACCEPTED");
+  const needsApproval = open && !canReopen && accepted !== undefined && accepted.approvalStatus !== "APPROVED";
   const status = billingHandoff?.status;
   const blockReason =
     status === "SENT" || status === "AUTHORIZED" || status === "PENDING"
@@ -64,7 +67,12 @@ export function DealActions({ deal, canReopen, billingHandoff, ...options }: Rea
     <div className="deal-actions">
       {open && (
         <>
-          <Button className="action-button action-button--success" onClick={() => setMode("WON")}>
+          <Button
+            className="action-button action-button--success"
+            disabled={needsApproval}
+            aria-describedby={needsApproval ? "deal-win-blocked" : undefined}
+            onClick={() => setMode("WON")}
+          >
             <Trophy aria-hidden />
             {acciones.ganar}
           </Button>
@@ -92,6 +100,11 @@ export function DealActions({ deal, canReopen, billingHandoff, ...options }: Rea
           <Pencil aria-hidden />
           {acciones.editar}
         </Button>
+      )}
+      {needsApproval && (
+        <p id="deal-win-blocked" className="field-hint deal-win-blocked">
+          {NEGOCIO.aprobacion.requerida} {NEGOCIO.aprobacion.ayuda[accepted.approvalStatus ?? "SIN_PEDIR"]}
+        </p>
       )}
       {message && <Alert tone="success">{message}</Alert>}
       <FormDialog

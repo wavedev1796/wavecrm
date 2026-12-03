@@ -44,8 +44,11 @@ export class ContactsController {
 
   @Get(":id")
   @ApiOperation({ summary: "Obtiene la ficha de un contacto" })
-  findOne(@Param("id") id: string): ReturnType<ContactsService["findOne"]> {
-    return this.contacts.findOne(id);
+  findOne(
+    @Param("id") id: string,
+    @CurrentUser() user: JwtPayload,
+  ): ReturnType<ContactsService["findOne"]> {
+    return this.contacts.findOne(id, { id: user.sub, role: user.role });
   }
 
   @Patch(":id")

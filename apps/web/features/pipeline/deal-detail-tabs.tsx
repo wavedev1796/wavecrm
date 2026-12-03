@@ -24,12 +24,13 @@ import { Info } from "@/components/data/detail-info";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { CANAL_CONTACTO, ESTADO_COTIZACION, ESTADO_NEGOCIO, MOTIVO_CIERRE, PRIORIDAD_NEGOCIO, TIPO_NEGOCIO } from "@/content/catalogos";
+import { APROBACION_CIERRE, CANAL_CONTACTO, ESTADO_COTIZACION, ESTADO_NEGOCIO, MOTIVO_CIERRE, PRIORIDAD_NEGOCIO, TIPO_NEGOCIO } from "@/content/catalogos";
 import { NEGOCIO, TABLERO } from "@/content/pipeline";
 import { formatDateTime, formatDay, formatMoney } from "@/lib/format";
 import { formatPhone } from "@/lib/phone";
 import { BillingCard } from "../billing/billing-card";
 import type { BillingLoad } from "../billing/types";
+import { APPROVAL_TONE } from "../quotes/quote-tone";
 import { DealActions } from "./deal-actions";
 import { DealPayments } from "./deal-payments";
 import { DealPreparation } from "./deal-preparation";
@@ -64,6 +65,7 @@ export function DealDetailTabs({
   const [active, setActive] = useState<TabId>("summary");
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const locked = deal.status !== "OPEN";
+  const approval = locked ? null : deal.quotes.find((item) => item.status === "ACCEPTED")?.approvalStatus;
   const hasActions = deal.status === "OPEN" || deal.status === "LOST" || canReopen;
   const selectTab = (id: TabId) => setActive(id);
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
@@ -102,6 +104,7 @@ export function DealDetailTabs({
           <div className="contact-tags">
             <Badge tone={tone[deal.status]}>{ESTADO_NEGOCIO[deal.status]}</Badge>
             <Badge tone="neutral"><i className="deal-stage-dot" style={{ background: deal.stage.color ?? "var(--wave-blue)" }} aria-hidden />{deal.stage.name}</Badge>
+            {approval && <Badge tone={APPROVAL_TONE[approval]}>{APROBACION_CIERRE[approval]}</Badge>}
             {deal.channel && <Badge tone="neutral">{CANAL_CONTACTO[deal.channel]}</Badge>}
             {deal.priority === "HIGH" && <Badge tone="warning">Prioridad {PRIORIDAD_NEGOCIO.HIGH.toLowerCase()}</Badge>}
             {deal.atRisk && <Badge tone="warning"><TriangleAlert aria-hidden className="deal-risk-icon" />{TABLERO.enRiesgo} · {TABLERO.sinActividad(deal.idleDays ?? 0)}</Badge>}
@@ -147,7 +150,7 @@ export function DealDetailTabs({
           />
       </section>
       <section id="deal-panel-products" role="tabpanel" aria-labelledby="deal-tab-products" className="deal-tab-panel" tabIndex={0} hidden={active !== "products"}>
-        <DealPreparation deal={deal} locked={locked} defaultTaxRate={defaultTaxRate} />
+        <DealPreparation deal={deal} locked={locked} isAdmin={canReopen} defaultTaxRate={defaultTaxRate} />
       </section>
       <section id="deal-panel-activity" role="tabpanel" aria-labelledby="deal-tab-activity" className="deal-tab-panel" tabIndex={0} hidden={active !== "activity"}>
         <DealTimeline deal={deal} timeline={timeline} members={members} />

@@ -70,6 +70,13 @@ enum QuoteStatus {
   SUPERSEDED
 }
 
+/// Visto bueno del ADMIN sobre una cotización aceptada (CRM-105); sin valor, nadie lo ha pedido o se invalidó.
+enum WinApprovalStatus {
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+}
+
 enum StageRequirement {
   CONTACT
   OWNER
@@ -130,6 +137,7 @@ model User {
   auditLogs          AuditLog[]
   dealPayments       DealPayment[]
   salesGoals         SalesGoal[]
+  approvedQuotes     Quote[]
   createdSalesGoals  SalesGoal[] @relation("SalesGoalCreator")
   createdAt          DateTime    @default(now())
   updatedAt          DateTime    @updatedAt
@@ -387,6 +395,13 @@ model Quote {
   acceptanceNote String?
   rejectedAt DateTime?
   rejectionNote String?
+  /// CRM-105: la aprobación vive en la cotización, así que una versión nueva nace sin aprobar.
+  approvalStatus WinApprovalStatus?
+  approvedById String?
+  approvedBy User?      @relation(fields: [approvedById], references: [id], onDelete: SetNull)
+  approvedAt DateTime?
+  /// Nota al aprobar (opcional) o motivo al observar (obligatorio).
+  approvalNote String?
   requestKey String? @unique
   requestHash String?
   /// Productos con los que se envió: [{ description, quantity, unitPrice, taxRate }]. Las anteriores al 2026-10-25, [].

@@ -3,6 +3,7 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   Optional,
   NotFoundException,
   ServiceUnavailableException,
@@ -10,10 +11,13 @@ import {
 } from "@nestjs/common";
 import { createHash } from "node:crypto";
 import { Prisma } from "@wave/database";
-import { BILLING_UNREACHABLE, type ActivityType, type LossReason, type UserRole } from "@wave/shared";
+import { BILLING_UNREACHABLE, type ActivityType, type LossReason, type UserRole, type WinApprovalStatus } from "@wave/shared";
 import { PrismaService } from "../prisma/prisma.service";
 import {
   AcceptQuoteDto,
+  ApproveWinDto,
+  BoardQueryDto,
+  RejectWinApprovalDto,
   CreateDealActivityDto,
   CreateDealDto,
   CreatePaymentDto,
@@ -54,6 +58,7 @@ import {
 } from "./stage-gates";
 import { assertReminder } from "../activities/activities.service";
 import { ApiCacheService } from "../cache/api-cache.service";
+import { MailerService } from "../mailer/mailer.service";
 
 const dealInclude = {
   stage: true,
@@ -70,9 +75,14 @@ const lastDone = {
   take: 1,
   select: { completedAt: true },
 } satisfies Prisma.Deal$activitiesArgs;
-const boardInclude = { ...dealInclude, activities: lastDone } satisfies Prisma.DealInclude;
+const detailBase = { ...dealInclude, activities: lastDone } satisfies Prisma.DealInclude;
+/** Tarjeta del tablero: además, la aprobación de su cotización aceptada (CRM-105). `boardCard` la aplana. */
+const boardInclude = {
+  ...detailBase,
+  quotes: { where: { status: "ACCEPTED" }, take: 1, select: { approvalStatus: true } },
+} satisfies Prisma.DealInclude;
 const dealDetailInclude = {
-  ...boardInclude,
+  ...detailBase,
   contact: {
     select: { id: true, firstName: true, lastName: true, email: true, phone: true },
   },
@@ -80,7 +90,10 @@ const dealDetailInclude = {
     select: { id: true, name: true, taxId: true, email: true, phone: true },
   },
   items: { orderBy: { position: "asc" } },
-  quotes: { orderBy: [{ createdAt: "desc" }, { id: "desc" }] },
+  quotes: {
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    include: { approvedBy: { select: { id: true, name: true } } },
+  },
   payments: {
     orderBy: [{ paidAt: "desc" }, { createdAt: "desc" }],
     include: { createdBy: { select: { id: true, name: true } } },
@@ -97,6 +110,12 @@ const withRisk = <
 >({ activities = [], ...deal }: T) => ({
   ...deal,
   ...staleness(deal, activities[0]?.completedAt ?? null),
+});
+const boardCard = <
+  T extends Parameters<typeof withRisk>[0] & { quotes?: { approvalStatus: WinApprovalStatus | null }[] },
+>({ quotes = [], ...deal }: T) => ({
+  ...withRisk(deal),
+  approvalStatus: deal.status === "OPEN" ? (quotes[0]?.approvalStatus ?? null) : null,
 });
 type Tx = Prisma.TransactionClient;
 /** Quien pide el cambio: su rol decide si puede tocar un negocio cerrado. */
@@ -131,22 +150,73 @@ const gateInclude = {
     where: { status: { not: "SUPERSEDED" } },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: 1,
-    select: { id: true, number: true, status: true, total: true },
+    select: {
+      id: true,
+      number: true,
+      status: true,
+      total: true,
+      approvalStatus: true,
+      approvedAt: true,
+      approvedBy: { select: { name: true } },
+    },
   },
 } satisfies Prisma.DealInclude;
 type GateDeal = Prisma.DealGetPayload<{ include: typeof gateInclude }>;
 /** Filtro único de una columna del tablero: una etapa muestra sus abiertos y ganados; LOST, los perdidos. Los rechazados, solo la papelera. */
-const columnWhere = (pipelineId: string, column: string, filter: { channel?: string; priority?: string } = {}): Prisma.DealWhereInput => ({
-  ...(column === "LOST" ? { pipelineId, status: "LOST" as const } : { pipelineId, stageId: column, status: { in: ["OPEN", "WON"] as const } }),
-  ...(filter.channel ? { channel: filter.channel as any } : {}),
-  ...(filter.priority ? { priority: filter.priority as any } : {}),
+const columnWhere = (pipelineId: string, column: string, scope: Prisma.DealWhereInput): Prisma.DealWhereInput => ({
+  ...(column === "LOST" ? { status: "LOST" } : { stageId: column, status: { in: ["OPEN", "WON"] } }),
+  ...scope,
+  pipelineId,
 });
+export type BoardFilter = Pick<BoardQueryDto, "channel" | "priority" | "approval">;
+/** Lo que ve quien abre el tablero: su alcance y los filtros elegidos. Vale para columnas, cantidades y métricas. */
+const boardScope = (actor: Actor, filter: BoardFilter): Prisma.DealWhereInput => ({
+  ...ownerScope(actor),
+  ...(filter.channel && { channel: filter.channel }),
+  ...(filter.priority && { priority: filter.priority }),
+  // Solo cuenta en un negocio abierto: va en AND para no chocar con el estado de la columna.
+  ...(filter.approval && {
+    AND: [{ status: "OPEN" as const, quotes: { some: { status: "ACCEPTED" as const, approvalStatus: filter.approval } } }],
+  }),
+});
+/** CRM-105: un VENDEDOR gana solo con la cotización aceptada ya aprobada por un ADMIN. */
+const needsApproval = (quote: GateDeal["quotes"][number] | undefined, actor: Actor) =>
+  actor.role !== "ADMIN" && quote?.status === "ACCEPTED" && quote.approvalStatus !== "APPROVED";
+/** Huella de las líneas de un negocio: cambia si cambia cualquier producto, cantidad, precio, IVA o descuento. */
+const lineKeys = (
+  lines: readonly {
+    productId?: string | null;
+    description: string;
+    quantity: Prisma.Decimal.Value;
+    unitPrice: Prisma.Decimal.Value;
+    taxRate: number;
+    discountRate?: number;
+  }[],
+) =>
+  JSON.stringify(
+    lines.map((line) => [
+      line.productId ?? null,
+      line.description,
+      new Prisma.Decimal(line.quantity).toFixed(2),
+      new Prisma.Decimal(line.unitPrice).toFixed(2),
+      line.taxRate,
+      line.discountRate ?? 0,
+    ]),
+  );
 const FORBIDDEN_CLOSED =
   "Solo un administrador puede reversar o modificar un negocio cerrado.";
+const APPROVAL_REQUIRED = "Requiere aprobación del administrador antes de cerrar como ganado.";
+const ONLY_ADMIN_ASSIGNS = "Solo un administrador asigna un negocio a otra persona.";
 
 @Injectable()
 export class PipelineService {
-  constructor(private readonly prisma: PrismaService, @Optional() private readonly cache = new ApiCacheService()) {}
+  private readonly logger = new Logger(PipelineService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly cache = new ApiCacheService(),
+    private readonly mailer?: MailerService,
+  ) {}
 
   async listProducts(query: ListProductsDto, actor: Actor) {
     return this.cache.getOrSet(`catalog:products:${actor.role}:${actor.id}:${JSON.stringify(query)}`, 300_000, async () => {
@@ -343,8 +413,9 @@ export class PipelineService {
       await tx.stage.delete({ where: { id } });
     });
   }
-  async listDeals(query: ListDealsDto) {
+  async listDeals(query: ListDealsDto, actor: Actor) {
     const where: Prisma.DealWhereInput = {
+      AND: [ownerScope(actor)], // aparte de ownerId: pedir el de otro devuelve vacío, no lo propio
       pipelineId: query.pipelineId,
       stageId: query.stageId,
       ownerId: query.ownerId,
@@ -375,7 +446,8 @@ export class PipelineService {
       },
     };
   }
-  async board(pipelineId?: string, filter: { channel?: string; priority?: string } = {}) {
+  async board(pipelineId: string | undefined, actor: Actor, filter: BoardFilter = {}) {
+    const scope = boardScope(actor, filter);
     return this.prisma.$transaction(
       async (tx) => {
         const pipeline = pipelineId
@@ -386,19 +458,19 @@ export class PipelineService {
         if (!pipeline)
           throw new NotFoundException("No hay un pipeline configurado.");
         const stages = await tx.stage.findMany({
-          where: { pipelineId: pipeline.id, ...(filter.channel ? { channel: filter.channel as any } : {}), ...(filter.priority ? { priority: filter.priority as any } : {}) },
+          where: { pipelineId: pipeline.id },
           orderBy: { position: "asc" },
         });
         // Cantidad y valor de cada columna y las métricas salen de todos los negocios, no de la página cargada.
         const groups = await tx.deal.groupBy({
           by: ["stageId", "status"],
-          where: { pipelineId: pipeline.id, ...(filter.channel ? { channel: filter.channel as any } : {}), ...(filter.priority ? { priority: filter.priority as any } : {}) },
+          where: { ...scope, pipelineId: pipeline.id },
           _count: { _all: true },
           _sum: { value: true },
         });
         const column = async (key: string, rows: typeof groups) => ({
           ...sumGroups(rows),
-          deals: await this.columnDeals(tx, pipeline.id, key, 1, filter),
+          deals: await this.columnDeals(tx, pipeline.id, key, 1, scope),
         });
         const columns = [];
         for (const stage of stages)
@@ -428,23 +500,23 @@ export class PipelineService {
     );
   }
   /** "Ver más": la página siguiente de una columna, con el mismo filtro y orden que el tablero. */
-  async boardColumn(pipelineId: string, column: string, page: number, filter: { channel?: string; priority?: string } = {}) {
+  async boardColumn(pipelineId: string, column: string, page: number, actor: Actor, filter: BoardFilter = {}) {
     return {
-      deals: await this.columnDeals(this.prisma, pipelineId, column, page, filter),
+      deals: await this.columnDeals(this.prisma, pipelineId, column, page, boardScope(actor, filter)),
       page,
     };
   }
-  private async columnDeals(tx: Tx, pipelineId: string, column: string, page: number, filter: { channel?: string; priority?: string } = {}) {
+  private async columnDeals(tx: Tx, pipelineId: string, column: string, page: number, scope: Prisma.DealWhereInput) {
     const deals = await tx.deal.findMany({
-      where: columnWhere(pipelineId, column, filter),
+      where: columnWhere(pipelineId, column, scope),
       include: boardInclude,
       orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
       skip: (page - 1) * BOARD_PAGE,
       take: BOARD_PAGE,
     });
-    return deals.map(withRisk);
+    return deals.map(boardCard);
   }
-  createDeal(dto: CreateDealDto, actorId: string) {
+  createDeal(dto: CreateDealDto, actor: Actor) {
     return this.write(async (tx) => {
       if (!dto.contactId && !dto.companyId)
         throw new BadRequestException(
@@ -455,7 +527,8 @@ export class PipelineService {
         throw new BadRequestException(
           "Crea el negocio en otra etapa y gánalo desde su ficha.",
         );
-      const ownerId = dto.ownerId || actorId;
+      const ownerId = dto.ownerId || actor.id;
+      this.assertCanAssign(ownerId, actor);
       await this.requireOwner(tx, ownerId);
       // Un alta pasa por las mismas reglas: en una etapa con requisitos se exigen desde el inicio.
       const facts: GateFacts = {
@@ -500,19 +573,19 @@ export class PipelineService {
             completedAt: ecuadorDayStart(contactedDay),
             dealId: deal.id,
             assigneeId: ownerId,
-            createdById: actorId,
+            createdById: actor.id,
           },
         });
       }
-      await this.recordMove(tx, deal.id, null, stage.id, actorId);
+      await this.recordMove(tx, deal.id, null, stage.id, actor.id);
       return deal;
     });
   }
   updateDeal(id: string, dto: UpdateDealDto, actor: Actor) {
     return this.write(async (tx) => {
       const names = { contact: dealInclude.contact, company: dealInclude.company, owner: dealInclude.owner };
-      const current = await tx.deal.findUnique({
-        where: { id },
+      const current = await tx.deal.findFirst({
+        where: { id, ...ownerScope(actor) },
         include: { stage: true, _count: { select: { items: true } }, ...names },
       });
       if (!current) throw new NotFoundException("Negocio no encontrado.");
@@ -536,7 +609,10 @@ export class PipelineService {
     if (dto.contactedAt && toDay(dto.contactedAt) > ecuadorToday())
       throw new BadRequestException("La fecha del primer contacto no puede ser futura.");
       await this.requireStage(tx, stageId, pipelineId);
-      if (dto.ownerId !== undefined) await this.requireOwner(tx, dto.ownerId);
+      if (dto.ownerId !== undefined) {
+        this.assertCanAssign(dto.ownerId, actor);
+        await this.requireOwner(tx, dto.ownerId);
+      }
       const updated = await tx.deal.update({ where: { id }, data: fields, include: names });
       // P3: cada campo editado queda con su antes y su después en el historial.
       const changes = dealChanges(current, updated);
@@ -548,19 +624,17 @@ export class PipelineService {
     });
   }
   async deleteDeal(id: string, actor: Actor) {
-    // Si no existe, el delete lanza P2025 y write() responde 404.
     await this.write(async (tx) => {
-      const deal = await tx.deal.findUnique({ where: { id }, select: { status: true } });
-      if (deal) this.assertCanChange(deal, actor);
-      if (deal) await this.assertNoInvoice(tx, id, "eliminar");
+      this.assertCanChange(await this.requireDeal(tx, id, actor), actor);
+      await this.assertNoInvoice(tx, id, "eliminar");
       return tx.deal.delete({ where: { id } });
     });
   }
-  /** Papelera: borra de una vez los rechazados elegidos (cualquier rol); cada uno deja una fila DELETED en la auditoría. */
-  deleteRejected(ids: string[], actorId: string) {
+  /** Papelera: borra de una vez los rechazados elegidos (un VENDEDOR, solo los suyos); cada uno deja una fila DELETED en la auditoría. */
+  deleteRejected(ids: string[], actor: Actor) {
     return this.write(async (tx) => {
       const deals = await tx.deal.findMany({
-        where: { id: { in: ids }, status: "REJECTED" },
+        where: { id: { in: ids }, status: "REJECTED", ...ownerScope(actor) },
         select: {
           id: true,
           title: true,
@@ -572,6 +646,12 @@ export class PipelineService {
           ownerId: true, // la línea de tiempo del contacto muestra el borrado solo a su responsable
         },
       });
+      if (
+        actor.role !== "ADMIN" &&
+        deals.length !== ids.length &&
+        (await tx.deal.count({ where: { id: { in: ids }, ...ownerScope(actor) } })) !== ids.length
+      )
+        throw new NotFoundException("Negocio no encontrado.");
       if (deals.length !== ids.length)
         throw new ConflictException(
           "Solo se eliminan negocios rechazados. Actualiza la papelera.",
@@ -583,7 +663,7 @@ export class PipelineService {
           action: "DELETED",
           entityType: "Deal",
           entityId: id,
-          userId: actorId,
+          userId: actor.id,
           changes: { ...deal, value: value?.toFixed(2) ?? null },
         })),
       });
@@ -591,12 +671,12 @@ export class PipelineService {
     });
   }
   // Sin transacción: solo lee, y con relationJoins la ficha son dos consultas en paralelo.
-  findDeal(id: string) {
-    return this.detail(this.prisma, id);
+  findDeal(id: string, actor: Actor) {
+    return this.detail(this.prisma, id, actor);
   }
   saveItems(id: string, items: DealItemDto[], actor: Actor) {
     return this.write(async (tx) => {
-      const deal = await this.requireDeal(tx, id);
+      const deal = await this.requireDeal(tx, id, actor);
       if (deal.status === "WON" || deal.status === "REJECTED")
         throw new ConflictException("Reversa el negocio para cambiar sus productos.");
       this.assertCanChange(deal, actor);
@@ -638,6 +718,9 @@ export class PipelineService {
         throw new BadRequestException(
           `El subtotal de los productos supera el máximo de ${MAX_DEAL_VALUE}.`,
         );
+      const before = await tx.dealItem.findMany({ where: { dealId: id }, orderBy: { position: "asc" } });
+      // CRM-105: se aprobaron estos productos; con otros (aunque sumen igual) hay que volver a pedirla.
+      if (lineKeys(before) !== lineKeys(normalizedItems)) await this.invalidateApproval(tx, id, actor.id);
       await tx.dealItem.deleteMany({ where: { dealId: id } });
       await tx.dealItem.createMany({
         data: normalizedItems.map((item, position) => ({ ...item, dealId: id, position })),
@@ -710,6 +793,7 @@ export class PipelineService {
           throw new ConflictException("La clave de petición ya se usó con otros datos.");
         return this.detail(tx, dealId);
       }
+      await this.invalidateApproval(tx, dealId, actor.id);
       await this.supersede(tx, dealId, await this.liveQuotes(tx, dealId), actor.id);
       const last = await tx.quote.findFirst({
         where: { number: { startsWith: "COT-" } },
@@ -756,9 +840,9 @@ export class PipelineService {
       return this.detail(tx, dealId);
     });
   }
-  /** Aceptación con su evidencia, entre el envío y hoy y dentro de la vigencia. */
-  acceptQuote(dealId: string, quoteId: string, dto: AcceptQuoteDto, actor: Actor) {
-    return this.write(async (tx) => {
+  /** Aceptación con su evidencia, entre el envío y hoy y dentro de la vigencia. Deja pedida la aprobación del ADMIN (CRM-105). */
+  async acceptQuote(dealId: string, quoteId: string, dto: AcceptQuoteDto, actor: Actor) {
+    const detail = await this.write(async (tx) => {
       await this.requireOpenDeal(tx, dealId, actor);
       const quote = await tx.quote.findFirst({ where: { id: quoteId, dealId } });
       if (!quote) throw new NotFoundException("Propuesta no encontrada.");
@@ -773,7 +857,12 @@ export class PipelineService {
         throw new ConflictException("La propuesta venció; registra una nueva.");
       const changed = await tx.quote.updateMany({
         where: { id: quoteId, dealId, status: "SENT" },
-        data: { status: "ACCEPTED", acceptedAt, acceptanceNote: dto.acceptanceNote },
+        data: {
+          status: "ACCEPTED",
+          acceptedAt,
+          acceptanceNote: dto.acceptanceNote,
+          approvalStatus: "PENDING_APPROVAL",
+        },
       });
       if (!changed.count) throw new ConflictException("La cotización cambió; actualiza e inténtalo de nuevo.");
       await this.audit(tx, dealId, "QUOTE_ACCEPTED", actor.id, {
@@ -781,14 +870,141 @@ export class PipelineService {
         acceptedAt: acceptedAt.toISOString(),
         acceptanceNote: dto.acceptanceNote,
       });
+      await this.audit(tx, dealId, "DEAL_WIN_APPROVAL_REQUESTED", actor.id, { quoteNumber: quote.number });
       return this.detail(tx, dealId);
     });
+    await this.notifyApproval(dealId, quoteId, actor);
+    return detail;
+  }
+  /** CRM-105: volver a pedir la aprobación de una aceptada: la observaron, se invalidó o es anterior a la regla. */
+  async requestWinApproval(dealId: string, quoteId: string, actor: Actor) {
+    const detail = await this.write(async (tx) => {
+      const quote = await this.requireAcceptedQuote(tx, dealId, quoteId, actor);
+      if (quote.approvalStatus === "PENDING_APPROVAL" || quote.approvalStatus === "APPROVED")
+        throw new ConflictException("Esta cotización ya tiene una aprobación pedida o concedida.");
+      await tx.quote.update({
+        where: { id: quoteId },
+        data: { approvalStatus: "PENDING_APPROVAL", approvalNote: null },
+      });
+      await this.audit(tx, dealId, "DEAL_WIN_APPROVAL_REQUESTED", actor.id, { quoteNumber: quote.number });
+      return this.detail(tx, dealId);
+    });
+    await this.notifyApproval(dealId, quoteId, actor);
+    return detail;
+  }
+  approveWin(dealId: string, quoteId: string, dto: ApproveWinDto, actor: Actor) {
+    return this.decideWin(dealId, quoteId, actor, async (tx, quote) => {
+      await this.recordApproval(tx, dealId, quote, actor.id, dto.note ?? null);
+    });
+  }
+  /** Observar no pierde el negocio: sigue abierto, con el motivo a la vista para corregir y volver a pedir. */
+  rejectWinApproval(dealId: string, quoteId: string, dto: RejectWinApprovalDto, actor: Actor) {
+    return this.decideWin(dealId, quoteId, actor, async (tx, quote) => {
+      await tx.quote.update({
+        where: { id: quoteId },
+        data: { approvalStatus: "REJECTED", approvalNote: dto.reason },
+      });
+      await this.audit(tx, dealId, "DEAL_WIN_APPROVAL_REJECTED", actor.id, {
+        quoteNumber: quote.number,
+        reason: dto.reason,
+      });
+    });
+  }
+  private async decideWin(
+    dealId: string,
+    quoteId: string,
+    actor: Actor,
+    decide: (tx: Tx, quote: { id: string; number: string }) => Promise<void>,
+  ) {
+    if (actor.role !== "ADMIN")
+      throw new ForbiddenException("Solo un administrador aprueba u observa el cierre.");
+    return this.write(async (tx) => {
+      const quote = await this.requireAcceptedQuote(tx, dealId, quoteId, actor);
+      if (quote.approvalStatus !== "PENDING_APPROVAL")
+        throw new ConflictException("Esta cotización no está pendiente de aprobación. Actualiza la ficha.");
+      await decide(tx, quote);
+      return this.detail(tx, dealId);
+    });
+  }
+  private async recordApproval(
+    tx: Tx,
+    dealId: string,
+    quote: { id: string; number: string },
+    adminId: string,
+    note: string | null,
+  ) {
+    const approvedAt = new Date();
+    await tx.quote.update({
+      where: { id: quote.id },
+      data: { approvalStatus: "APPROVED", approvedById: adminId, approvedAt, approvalNote: note },
+    });
+    await this.audit(tx, dealId, "DEAL_WIN_APPROVED", adminId, { quoteNumber: quote.number, note });
+    return approvedAt;
+  }
+  private async requireAcceptedQuote(tx: Tx, dealId: string, quoteId: string, actor: Actor) {
+    await this.requireOpenDeal(tx, dealId, actor);
+    const quote = await tx.quote.findFirst({ where: { id: quoteId, dealId } });
+    if (!quote) throw new NotFoundException("Cotización no encontrada.");
+    if (quote.status !== "ACCEPTED")
+      throw new ConflictException("Solo se aprueba una cotización aceptada por el cliente.");
+    return quote;
+  }
+  /** La aprobación pedida o concedida deja de valer cuando cambia lo que se aprobó. */
+  private async invalidateApproval(tx: Tx, dealId: string, userId: string) {
+    const quotes = await tx.quote.findMany({
+      where: { dealId, status: "ACCEPTED", approvalStatus: { in: ["PENDING_APPROVAL", "APPROVED"] } },
+      select: { id: true, number: true },
+    });
+    for (const quote of quotes) {
+      await tx.quote.update({
+        where: { id: quote.id },
+        data: { approvalStatus: null, approvedById: null, approvedAt: null, approvalNote: null },
+      });
+      await this.audit(tx, dealId, "DEAL_WIN_APPROVAL_INVALIDATED", userId, { quoteNumber: quote.number });
+    }
+  }
+  /** Correo a los ADMIN activos, ya confirmada la escritura: un fallo del correo no deshace la petición. */
+  private async notifyApproval(dealId: string, quoteId: string, actor: Actor) {
+    const { mailer } = this;
+    if (!mailer) return;
+    try {
+      const [quote, requester, admins] = await Promise.all([
+        this.prisma.quote.findUnique({
+          where: { id: quoteId },
+          select: { number: true, deal: { select: { title: true } } },
+        }),
+        this.prisma.user.findUnique({ where: { id: actor.id }, select: { name: true } }),
+        this.prisma.user.findMany({
+          where: { role: "ADMIN", active: true, activatedAt: { not: null }, id: { not: actor.id } },
+          select: { name: true, email: true },
+        }),
+      ]);
+      if (!quote) return;
+      const sent = await Promise.allSettled(
+        admins.map((admin) =>
+          mailer.sendWinApprovalRequest(
+            admin,
+            requester?.name ?? "Un vendedor",
+            quote.deal.title,
+            quote.number,
+            `/pipeline/${encodeURIComponent(dealId)}`,
+          ),
+        ),
+      );
+      const failed = sent.filter((result) => result.status === "rejected").length;
+      if (failed) this.logger.warn(`No se pudo avisar la aprobación de ${dealId} a ${failed} administrador(es).`);
+    } catch {
+      this.logger.warn(`No se pudo avisar la aprobación de ${dealId}.`);
+    }
   }
   async listQuotes(query: ListQuotesDto, actor: Actor) {
     const contains = { contains: query.search, mode: "insensitive" } as const;
     const where: Prisma.QuoteWhereInput = {
       deal: { ...ownerScope(actor), ...(query.dealId ? { id: query.dealId } : {}) },
       ...(query.status ? { status: query.status as never } : {}),
+      ...(query.approval && {
+        AND: [{ status: "ACCEPTED" as const, approvalStatus: query.approval, deal: { status: "OPEN" as const } }],
+      }),
       // Listado /cotizaciones: busca por número, negocio o cliente vigente del negocio.
       ...(query.search && {
         OR: [
@@ -865,11 +1081,15 @@ export class PipelineService {
   }
   /** Lo que falta para un cambio, sin escribir: con esto la web arma el modal. Sin transacción: transition() vuelve a comprobar todo. */
   async previewTransition(id: string, to: string, actor: Actor) {
-    const { deal, pending } = await this.plan(this.prisma, id, to, {}, actor);
+    const { deal, target, pending } = await this.plan(this.prisma, id, to, {}, actor);
     const quote = deal.quotes[0];
     return {
       pending,
-      quote: quote ? { id: quote.id, number: quote.number, status: quote.status } : null,
+      /** Aviso que impide el cambio sin que falten datos: hoy, ganar sin la aprobación del ADMIN. */
+      blocked: target?.kind === "won" && needsApproval(quote, actor) ? APPROVAL_REQUIRED : null,
+      quote: quote
+        ? { id: quote.id, number: quote.number, status: quote.status, approvalStatus: quote.approvalStatus }
+        : null,
       items: deal.items.length,
     };
   }
@@ -886,12 +1106,12 @@ export class PipelineService {
       orderBy: [{ changedAt: "desc" }, { id: "desc" }],
     });
   }
-  createActivity(dealId: string, dto: CreateDealActivityDto, actorId: string) {
+  createActivity(dealId: string, dto: CreateDealActivityDto, actor: Actor) {
     return this.write(async (tx) => {
-      const deal = await this.requireDeal(tx, dealId);
+      const deal = await this.requireDeal(tx, dealId, actor);
       if (deal.status === "REJECTED")
         throw new ConflictException("Reversa el negocio para registrar actividades.");
-      const { completedAt, assigneeId = actorId, ...fields } = dto;
+      const { completedAt, assigneeId = actor.id, ...fields } = dto;
       if (completedAt && ecuadorToday(completedAt) > ecuadorToday())
         throw new BadRequestException(
           "Una actividad ya realizada no puede tener fecha futura.",
@@ -911,23 +1131,23 @@ export class PipelineService {
           contactId: deal.contactId,
           companyId: deal.companyId,
           assigneeId,
-          createdById: actorId,
+          createdById: actor.id,
         },
         include: { assignee: { select: { id: true, name: true } } },
       });
     });
   }
-  completeActivity(dealId: string, activityId: string, actorId: string) {
+  completeActivity(dealId: string, activityId: string, actor: Actor) {
     return this.write(async (tx) => {
       const activity = await tx.activity.findFirst({
-        where: { id: activityId, dealId },
+        where: { id: activityId, dealId, deal: ownerScope(actor) },
       });
       if (!activity) throw new NotFoundException("Actividad no encontrada.");
       if (activity.status !== "PENDING")
         throw new ConflictException("La actividad ya no está pendiente.");
       // Quién la completó queda en la auditoría, igual que desde la agenda.
       await tx.auditLog.create({
-        data: { action: "COMPLETED", entityType: "Activity", entityId: activityId, userId: actorId },
+        data: { action: "COMPLETED", entityType: "Activity", entityId: activityId, userId: actor.id },
       });
       return tx.activity.update({
         where: { id: activityId },
@@ -1006,14 +1226,18 @@ export class PipelineService {
     for (const quote of quotes)
       await this.audit(tx, dealId, "QUOTE_SUPERSEDED", userId, { quoteNumber: quote.number });
   }
-  private async requireDeal(tx: Tx, id: string) {
-    const deal = await tx.deal.findUnique({ where: { id }, include: { stage: true } });
+  /** El negocio dentro del alcance de quien pide; uno ajeno responde 404, igual que si no existiera. */
+  private async requireDeal(tx: Tx, id: string, actor: Actor) {
+    const deal = await tx.deal.findFirst({ where: { id, ...ownerScope(actor) }, include: { stage: true } });
     if (!deal) throw new NotFoundException("Negocio no encontrado.");
     return deal;
   }
   /** Ficha: negocio, productos y cotizaciones. Actividades, etapas y cierres van por GET /deals/:id/timeline. */
-  private async detail(tx: Tx, id: string) {
-    const deal = await tx.deal.findUnique({ where: { id }, include: dealDetailInclude });
+  private async detail(tx: Tx, id: string, actor?: Actor) {
+    const deal = await tx.deal.findFirst({
+      where: { id, ...(actor && ownerScope(actor)) },
+      include: dealDetailInclude,
+    });
     if (!deal) throw new NotFoundException("Negocio no encontrado.");
     const balance = paymentBalance(deal, deal.payments);
     return {
@@ -1035,13 +1259,16 @@ export class PipelineService {
       throw new ForbiddenException("Solo un administrador administra el catálogo de productos.");
   }
   private async requireOpenDeal(tx: Tx, id: string, actor: Actor) {
-    const deal = await this.requireDeal(tx, id);
-    if (actor.role !== "ADMIN" && deal.ownerId !== actor.id)
-      throw new NotFoundException("Negocio no encontrado.");
+    const deal = await this.requireDeal(tx, id, actor);
     this.assertCanChange(deal, actor);
     if (deal.status !== "OPEN")
       throw new ConflictException("Reversa el negocio para cambiar sus propuestas.");
     return deal;
+  }
+  /** Un VENDEDOR no pone un negocio a nombre de otro: dejaría de verlo. */
+  private assertCanAssign(ownerId: string | null, actor: Actor) {
+    if (actor.role !== "ADMIN" && ownerId !== actor.id)
+      throw new ForbiddenException(ONLY_ADMIN_ASSIGNS);
   }
   /** Un negocio cerrado solo lo reabre o modifica un ADMIN. */
   private assertCanChange(deal: { status: string }, actor: Actor) {
@@ -1063,9 +1290,9 @@ export class PipelineService {
     input: TransitionInput,
     actor: Actor,
   ): Promise<{ deal: GateDeal; target: GateTarget | null; pending: Pending[] }> {
-    const deal = await tx.deal.findUnique({ where: { id }, include: gateInclude });
+    const deal = await tx.deal.findFirst({ where: { id, ...ownerScope(actor) }, include: gateInclude });
     if (!deal) throw new NotFoundException("Negocio no encontrado.");
-    // Cualquiera pasa un perdido a rechazado; cualquier otro cambio a un cerrado es solo de ADMIN.
+    // Su responsable pasa un perdido a rechazado; cualquier otro cambio a un cerrado es solo de ADMIN.
     if (to !== "REJECTED" || deal.status !== "LOST") this.assertCanChange(deal, actor);
     if (input.fromStageId && input.fromStageId !== deal.stageId)
       throw new ConflictException(
@@ -1229,6 +1456,9 @@ export class PipelineService {
     actor: Actor,
   ) {
     const { deal, target, pending } = await this.plan(tx, id, to, input, actor);
+    const quote = deal.quotes[0];
+    // CRM-105: único paso a ganado (ganar, mover o editar la etapa); va antes que los datos que falten.
+    if (target?.kind === "won" && needsApproval(quote, actor)) throw new ConflictException(APPROVAL_REQUIRED);
     this.rejectPending(pending);
     if (!target) return;
     const reason = input.reason?.trim() || null;
@@ -1300,6 +1530,14 @@ export class PipelineService {
       // pendingChecks ya exigió la fecha real (CLOSED_AT) y la propuesta aceptada (ACCEPTANCE).
       const closedAt = toDay(input.closedAt ?? ecuadorToday());
       const stageId = target.stage?.id ?? deal.stageId;
+      // Contingencia: si cierra un ADMIN sin aprobación previa, su cierre la concede y queda registrada.
+      const approval =
+        quote?.approvalStatus === "APPROVED"
+          ? { by: quote.approvedBy?.name ?? null, at: quote.approvedAt }
+          : quote && {
+              by: await this.userName(tx, actor.id),
+              at: await this.recordApproval(tx, id, quote, actor.id, null),
+            };
       await tx.deal.update({
         where: { id },
         data: {
@@ -1314,9 +1552,11 @@ export class PipelineService {
         await this.recordMove(tx, id, deal.stageId, stageId, actor.id, reason);
       // pendingChecks exigió paymentConfirmed === true (P8): la respuesta queda aquí, no en el negocio.
       await this.audit(tx, id, "WON", actor.id, {
-        quoteNumber: deal.quotes[0]?.number ?? null,
+        quoteNumber: quote?.number ?? null,
         closedAt: closedAt.toISOString(),
         paymentConfirmed: true,
+        approvedBy: approval?.by ?? null,
+        approvedAt: approval?.at?.toISOString() ?? null,
       });
       return;
     }
@@ -1389,6 +1629,10 @@ export class PipelineService {
       | "QUOTE_ACCEPTED"
       | "QUOTE_REJECTED"
       | "QUOTE_SUPERSEDED"
+      | "DEAL_WIN_APPROVAL_REQUESTED"
+      | "DEAL_WIN_APPROVED"
+      | "DEAL_WIN_APPROVAL_REJECTED"
+      | "DEAL_WIN_APPROVAL_INVALIDATED"
       | "PAYMENT_ADDED"
       | "PAYMENT_DELETED"
       | "UPDATED",
@@ -1398,6 +1642,9 @@ export class PipelineService {
     return tx.auditLog.create({
       data: { action, entityType: "Deal", entityId: dealId, changes, userId },
     });
+  }
+  private async userName(tx: Tx, id: string) {
+    return (await tx.user.findUnique({ where: { id }, select: { name: true } }))?.name ?? null;
   }
   private async requireStage(tx: Tx, id: string, pipelineId: string) {
     const stage = await tx.stage.findUnique({ where: { id } });

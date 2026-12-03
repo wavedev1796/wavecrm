@@ -32,6 +32,10 @@ export async function allOptions(path: string, contact = false): Promise<Option[
   return options;
 }
 
+/** CRM-105: solo un ADMIN asigna un negocio a otra persona; a un VENDEDOR se le ofrece únicamente él (el API responde 403). */
+export const assignableOwners = (users: Option[], me: { id: string; role: string } | null) =>
+  me?.role === "ADMIN" ? users : users.filter((user) => user.id === me?.id);
+
 /** Opciones del formulario de negocio (tablero y ficha). */
 export async function dealFormOptions() {
   const [pipelines, contacts, companies, users] = await Promise.all([

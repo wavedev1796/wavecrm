@@ -95,7 +95,7 @@ test("CRM-13: traduce el RUC duplicado a 409 y el responsable inexistente a 404"
 test("CRM-13: consultar, editar o borrar una empresa inexistente responde 404", async () => {
   const companies = new CompaniesService(prismaFor("company", null));
 
-  await assert.rejects(companies.findOne("missing"), NotFoundException);
+  await assert.rejects(companies.findOne("missing", { id: "u1", role: "ADMIN" }), NotFoundException);
   await assert.rejects(companies.update("missing", { name: "X" }, "user-1"), NotFoundException);
   await assert.rejects(companies.remove("missing"), NotFoundException);
 });
@@ -122,7 +122,9 @@ test("la ficha de empresa incluye contactos negocios e historial", async () => {
     return { ...company, contacts: [], deals: [] };
   };
 
-  const result = await new CompaniesService(prisma).findOne("company-1");
+  const result = await new CompaniesService(prisma).findOne("company-1", { id: "u1", role: "VENDEDOR" });
+  // CRM-105: un VENDEDOR ve en la ficha solo sus negocios.
+  assert.deepEqual(companyQuery.include.deals.where, { ownerId: "u1" });
 
   assert.ok(companyQuery.include.contacts);
   assert.ok(companyQuery.include.deals);

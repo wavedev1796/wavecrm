@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
-import { acceptQuoteAction, createQuoteAction } from "./actions";
+import { acceptQuoteAction, createQuoteAction, decideWinAction, requestWinApprovalAction } from "./actions";
 import { baseDeal } from "./deal-fixture";
 import { DealQuotes } from "./deal-quotes";
 import type { Quote } from "./types";
@@ -9,6 +9,8 @@ import type { Quote } from "./types";
 vi.mock("./actions", () => ({
   createQuoteAction: vi.fn(),
   acceptQuoteAction: vi.fn(),
+  decideWinAction: vi.fn(),
+  requestWinApprovalAction: vi.fn(),
 }));
 const quote = (overrides: Partial<Quote> = {}): Quote => ({
   id: "q1",
@@ -218,4 +220,45 @@ test("sin productos no ofrece registrar y un cerrado muestra las propuestas sin 
   ).toBeInTheDocument();
   expect(screen.getByText("Desactualizada")).toBeInTheDocument();
   expect(screen.queryByRole("button")).toBeNull();
+});
+
+const accepted = (overrides: Partial<Quote>) => ({ ...baseDeal, quotes: [quote({ status: "ACCEPTED", ...overrides })] });
+
+test("CRM-105: el vendedor ve el motivo de la observación y vuelve a solicitar; un error queda a la vista", async () => {
+  vi.mocked(requestWinApprovalAction).mockResolvedValueOnce({ error: "Sin conexión." }).mockResolvedValueOnce({});
+  const user = userEvent.setup();
+  render(<DealQuotes deal={accepted({ approvalStatus: "REJECTED", approvalNote: "Falta el RUC" })} locked={false} />);
+  expect(screen.getByText("Cierre observado")).toBeInTheDocument();
+  expect(screen.getByText("Falta el RUC")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Observar" })).toBeNull();
+  const request = screen.getByRole("button", { name: "Solicitar aprobación de cierre" });
+  await user.click(request);
+  expect((await screen.findAllByText("Sin conexión.")).some((alert) => !alert.closest("dialog"))).toBe(true);
+  await user.click(request);
+  expect(requestWinApprovalAction).toHaveBeenLastCalledWith("d1", "q1");
+  expect(await screen.findByText(/Aprobación solicitada/)).toBeInTheDocument();
+});
+
+test("CRM-105: el ADMIN observa con motivo o aprueba con nota; aprobada muestra quién y ya no se pide", async () => {
+  vi.mocked(decideWinAction).mockResolvedValue({});
+  const user = userEvent.setup();
+  const { rerender } = render(<DealQuotes deal={accepted({ approvalStatus: "PENDING_APPROVAL" })} locked={false} isAdmin />);
+  await user.click(screen.getByRole("button", { name: "Observar" }));
+  await user.type(screen.getByLabelText("Motivo de la observación"), "Falta el RUC");
+  await user.click(screen.getByRole("button", { name: "Enviar observación" }));
+  await waitFor(() => expect(decideWinAction).toHaveBeenCalledWith("d1", "q1", "reject", expect.any(FormData)));
+  expect(vi.mocked(decideWinAction).mock.calls[0]?.[3].get("approvalNote")).toBe("Falta el RUC");
+  expect(await screen.findByText(/Observación registrada/)).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Correcto, aprobar" }));
+  expect(screen.getByLabelText("Nota (opcional)")).toHaveValue("");
+
+  const approvedBy = { id: "a1", name: "Eduardo" };
+  rerender(<DealQuotes deal={accepted({ approvalStatus: "APPROVED", approvedBy, approvedAt: "2026-10-20T15:00:00.000Z" })} locked={false} />);
+  expect(screen.getByText(/^Aprobada por Eduardo el 20 oct/)).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Solicitar aprobación de cierre" })).toBeNull();
+});
+
+test("CRM-105: un negocio cerrado conserva el dato pero no ofrece decidir", () => {
+  render(<DealQuotes deal={accepted({ approvalStatus: "PENDING_APPROVAL" })} locked isAdmin />);
+  expect(screen.queryByRole("button", { name: "Correcto, aprobar" })).toBeNull();
 });

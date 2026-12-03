@@ -236,7 +236,6 @@ test("rechaza fechas, montos, relaciones y responsables invalidos sin altas parc
     { expectedClose: "2026-02-31" },
     { title: "   " },
     { stageId: foreignStage },
-    { ownerId: inactive.id },
     { companyId: null },
   ]) {
     const result = await call("/deals", {
@@ -245,6 +244,11 @@ test("rechaza fechas, montos, relaciones y responsables invalidos sin altas parc
     });
     assert.equal(result.status, 400, JSON.stringify(result.body));
   }
+  // CRM-105: solo un ADMIN asigna a otra persona, y ni él a una cuenta inactiva.
+  const toOther = { method: "POST", body: { ...base, ownerId: other.id } };
+  assert.equal((await call("/deals", toOther)).status, 403);
+  const toInactive = { method: "POST", body: { ...base, ownerId: inactive.id } };
+  assert.equal((await asAdmin("/deals", toInactive)).status, 400);
   assert.equal(
     (
       await call("/deals", {
@@ -372,6 +376,49 @@ test("ambas rutas de movimiento exigen la propuesta aceptada, registran historia
   const [edited] = (await closures(path)).filter((e) => e.action === "UPDATED");
   assert.deepEqual(edited.changes.viable, { from: null, to: true });
   assert.equal(edited.changes.viabilityNote.to, "Orden de compra 55 confirmada por el cliente");
+  // CRM-105: aceptada ≠ aprobada. Observar exige motivo, deja el negocio abierto y el vendedor reenvía.
+  const win = { stageId: won, fromStageId: stage, closedAt: today, paymentConfirmed: true };
+  const approval = path + "/quotes/" + sent.id + "/approval";
+  const assertBlocked = async () => {
+    for (const [route, method, body] of [
+      ["/move", "PATCH", win],
+      ["/win", "POST", { closedAt: today, paymentConfirmed: true }],
+    ]) {
+      const blockedWin = await call(path + route, { method, body });
+      assert.equal(blockedWin.status, 409, JSON.stringify(blockedWin.body));
+      assert.equal(
+        blockedWin.body.error.message,
+        "Requiere aprobación del administrador antes de cerrar como ganado.",
+      );
+    }
+  };
+  await assertBlocked();
+  assert.ok(api.inbox.some((m) => m.kind === "win-approval" && m.email === admin.email && m.quoteNumber === sent.number));
+  const pending = await asAdmin("/deals/board?pipelineId=" + pipeline + "&approval=PENDING_APPROVAL");
+  assert.deepEqual(
+    pending.body.stages.flatMap((s) => s.deals).map((d) => [d.id, d.approvalStatus]),
+    [[deal, "PENDING_APPROVAL"]],
+  );
+  const pendingQuotes = await asAdmin("/quotes?approval=PENDING_APPROVAL&dealId=" + deal);
+  assert.deepEqual(pendingQuotes.body.data.map((q) => q.id), [sent.id]);
+  assert.equal((await call(approval + "/approve", { method: "POST", body: {} })).status, 403);
+  assert.equal((await call(approval, { method: "POST" })).status, 409);
+  assert.equal((await asAdmin(approval + "/reject", { method: "POST", body: { reason: " " } })).status, 400);
+  const observed = await asAdmin(approval + "/reject", { method: "POST", body: { reason: "Falta el descuento pactado" } });
+  assert.equal(observed.status, 200, JSON.stringify(observed.body));
+  assert.equal(observed.body.status, "OPEN");
+  const observedQuote = (await call(path)).body.quotes.find((q) => q.id === sent.id);
+  assert.deepEqual([observedQuote.approvalStatus, observedQuote.approvalNote], ["REJECTED", "Falta el descuento pactado"]);
+  await assertBlocked();
+  assert.equal((await call(approval, { method: "POST" })).status, 200);
+  const approved = await asAdmin(approval + "/approve", { method: "POST", body: { note: "Correcto" } });
+  assert.equal(approved.status, 200, JSON.stringify(approved.body));
+  const approvedQuote = approved.body.quotes.find((q) => q.id === sent.id);
+  assert.deepEqual(
+    [approvedQuote.approvalStatus, approvedQuote.approvedBy.id, approvedQuote.approvalNote],
+    ["APPROVED", admin.id, "Correcto"],
+  );
+  assert.ok(approvedQuote.approvedAt);
   const unpaid = await call(path + "/move", {
     method: "PATCH",
     body: { stageId: won, fromStageId: stage, closedAt: today, paymentConfirmed: false },
@@ -379,11 +426,21 @@ test("ambas rutas de movimiento exigen la propuesta aceptada, registran historia
   assert.deepEqual(codes(unpaid), ["PAYMENT_CONFIRMED"]);
   const moved = await call(path + "/move", {
     method: "PATCH",
-    body: { stageId: won, fromStageId: stage, closedAt: today, paymentConfirmed: true },
+    body: win,
   });
   assert.equal(moved.status, 200, JSON.stringify(moved.body));
   assert.equal(moved.body.status, "WON");
   assert.equal(moved.body.closedAt, today);
+  const approvalEvents = (await closures(path)).filter((e) => e.action === "WON" || e.action.startsWith("DEAL_WIN_"));
+  assert.deepEqual(approvalEvents.map((e) => e.action), [
+    "WON",
+    "DEAL_WIN_APPROVED",
+    "DEAL_WIN_APPROVAL_REQUESTED",
+    "DEAL_WIN_APPROVAL_REJECTED",
+    "DEAL_WIN_APPROVAL_REQUESTED",
+  ]);
+  assert.equal(approvalEvents[0].changes.approvedBy, admin.name);
+  assert.equal(approvalEvents[3].changes.reason, "Falta el descuento pactado");
   assert.deepEqual(
     (await api.prisma.quote.findMany({ where: { dealId: deal } })).map((q) => q.status).sort(),
     ["ACCEPTED", "REJECTED"],
@@ -491,6 +548,102 @@ test("cierres: ganar con la propuesta aceptada, perder con motivo y reabrir solo
     body: { title: "Directo a ganado", value: 1, pipelineId: pipeline, stageId: won, companyId: company.id },
   });
   assert.equal(direct.status, 400);
+});
+test("CRM-105: aprobar v1 y aceptar v2 invalida la aprobación; cambiar productos también; ADMIN cierra sin quedar bloqueado", async () => {
+  const created = await call("/deals", {
+    method: "POST",
+    body: { title: "Versiones", value: 0, pipelineId: pipeline, stageId: stage, contactId: contact.id, companyId: company.id },
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  const path = "/deals/" + created.body.id;
+  const win = () => call(path + "/win", { method: "POST", body: { closedAt: today, paymentConfirmed: true } });
+  const item = { description: "Vinos", quantity: 1, unitPrice: 100, taxRate: 15 };
+  const save = (items) => call(path + "/items", { method: "PUT", body: { items } });
+  const accept = async () => {
+    const proposal = await call(path + "/quotes", { method: "POST", body: { requestKey: randomUUID(), validUntil: nextMonth } });
+    const quote = proposal.body.quotes.find((q) => q.status === "SENT");
+    const done = await call(path + "/quotes/" + quote.id + "/accept", {
+      method: "POST",
+      body: { acceptedAt: today, acceptanceNote: "Aprobada por correo" },
+    });
+    assert.equal(done.status, 200, JSON.stringify(done.body));
+    return quote.id;
+  };
+  const approve = (id) => asAdmin(path + "/quotes/" + id + "/approval/approve", { method: "POST", body: {} });
+  const statusOf = async (id) => (await api.prisma.quote.findUnique({ where: { id } })).approvalStatus;
+  await save([item]);
+  await call(path, { method: "PATCH", body: { viable: true, viabilityNote: "Orden de compra" } });
+  const v1 = await accept();
+  assert.equal((await approve(v1)).status, 200);
+  assert.equal((await approve(v1)).status, 409);
+  const v2 = await accept();
+  assert.deepEqual([await statusOf(v1), await statusOf(v2)], [null, "PENDING_APPROVAL"]);
+  assert.equal((await win()).status, 409);
+  assert.equal((await approve(v1)).status, 409);
+  assert.equal((await approve(v2)).status, 200);
+  // Guardar lo mismo no invalida; otro descuento sí, y además desactualiza la aceptada (422, CRM-19).
+  await save([item]);
+  assert.equal(await statusOf(v2), "APPROVED");
+  const discounted = { ...item, discountRate: 10 };
+  await save([discounted]);
+  assert.equal(await statusOf(v2), null);
+  assert.deepEqual(codes(await win()), ["ACCEPTANCE"]);
+  // Otro producto con el mismo importe: la aceptada sigue vigente, pero ya sin aprobación.
+  const v3 = await accept();
+  assert.equal((await approve(v3)).status, 200);
+  await save([{ ...discounted, description: "Vinos tintos" }]);
+  assert.equal(await statusOf(v3), null);
+  assert.equal((await win()).status, 409);
+  assert.equal((await closures(path)).filter((e) => e.action === "DEAL_WIN_APPROVAL_INVALIDATED").length, 3);
+  // Contingencia: el ADMIN cierra y su aprobación queda registrada en el mismo paso.
+  const closed = await asAdmin(path + "/win", { method: "POST", body: { closedAt: today, paymentConfirmed: true } });
+  assert.equal(closed.status, 200, JSON.stringify(closed.body));
+  assert.deepEqual((await closures(path)).slice(0, 2).map((e) => e.action).sort(), ["DEAL_WIN_APPROVED", "WON"]);
+  await api.prisma.deal.delete({ where: { id: created.body.id } });
+  await api.prisma.auditLog.deleteMany({ where: { entityType: "Deal", entityId: created.body.id } });
+});
+test("CRM-105: un VENDEDOR no ve ni opera lo ajeno por la API; ADMIN sí", async () => {
+  const path = "/deals/" + deal;
+  const asOther = (route, options = {}) => api.call(route, { ...options, token: otherToken });
+  const quote = await api.prisma.quote.findFirst({ where: { dealId: deal, status: "ACCEPTED" } });
+  const call404 = async (route, method, body) =>
+    assert.equal((await asOther(route, { method, body })).status, 404, method + " " + route);
+  for (const route of ["", "/history", "/timeline", "/transition?to=" + won]) await call404(path + route, "GET");
+  await call404("/quotes/" + quote.id, "GET");
+  await call404("/quotes/" + quote.id + "/pdf", "GET");
+  await call404(path, "PATCH", { title: "Robado" });
+  await call404(path, "DELETE");
+  await call404(path + "/items", "PUT", { items: [] });
+  await call404(path + "/move", "PATCH", { stageId: won });
+  await call404(path + "/win", "POST", { closedAt: today, paymentConfirmed: true });
+  await call404(path + "/lose", "POST", { lossReason: "NEGOTIATION" });
+  await call404(path + "/quotes/" + quote.id + "/approval", "POST");
+  await call404(path + "/activities", "POST", { type: "CALL", subject: "Ajena" });
+  await call404("/activities", "POST", { type: "CALL", subject: "Ajena", dealId: deal });
+  const listed = async (read, route) => (await read(route)).body;
+  assert.equal((await listed(asOther, "/deals?pipelineId=" + pipeline)).meta.total, 0);
+  const board = await listed(asOther, "/deals/board?pipelineId=" + pipeline);
+  assert.deepEqual([board.stages.flatMap((s) => s.deals), board.metrics.open.count], [[], 0]);
+  assert.deepEqual((await listed(asOther, "/quotes?dealId=" + deal)).data, []);
+  for (const route of ["/contacts/" + contact.id, "/companies/" + company.id])
+    assert.deepEqual((await listed(asOther, route)).deals, [], route);
+  assert.ok((await listed(asAdmin, "/companies/" + company.id)).deals.some((d) => d.id === deal));
+  const own = await call(path + "/activities", { method: "POST", body: { type: "CALL", subject: "Solo mía" } });
+  assert.equal(own.status, 201, JSON.stringify(own.body));
+  for (const [route, method, body] of [
+    ["", "GET"],
+    ["", "PATCH", { subject: "Robada", updatedAt: own.body.updatedAt }],
+    ["/complete", "PATCH"],
+    ["/cancel", "PATCH"],
+    ["", "DELETE"],
+  ])
+    await call404("/activities/" + own.body.id + route, method, body);
+  assert.ok(!(await listed(asOther, "/activities")).data.some((a) => a.id === own.body.id));
+  assert.ok(!JSON.stringify(await listed(asOther, "/activities/history")).includes(own.body.id));
+  assert.ok(JSON.stringify(await listed(asAdmin, "/activities/history")).includes(own.body.id));
+  assert.equal((await asAdmin("/activities/" + own.body.id)).status, 200);
+  assert.equal((await api.prisma.activity.findUnique({ where: { id: own.body.id } })).status, "PENDING");
+  await api.prisma.activity.delete({ where: { id: own.body.id } });
 });
 test("perdido con seguimiento → rechazado por un vendedor → papelera; la propuesta guarda sus productos y eventos", async () => {
   const newDeal = async (title) => {

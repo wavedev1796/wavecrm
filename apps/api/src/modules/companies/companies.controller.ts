@@ -41,8 +41,11 @@ export class CompaniesController {
 
   @Get(":id")
   @ApiOperation({ summary: "Obtiene la ficha de una empresa" })
-  findOne(@Param("id") id: string): ReturnType<CompaniesService["findOne"]> {
-    return this.companies.findOne(id);
+  findOne(
+    @Param("id") id: string,
+    @CurrentUser() user: JwtPayload,
+  ): ReturnType<CompaniesService["findOne"]> {
+    return this.companies.findOne(id, { id: user.sub, role: user.role });
   }
 
   @Patch(":id")
