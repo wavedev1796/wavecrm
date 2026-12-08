@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { Save, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { saveGoalAction, type GoalActionState } from "./actions";
@@ -25,7 +26,10 @@ export function GoalForm({
       <input type="hidden" name="userId" value={userId} />
       <input type="hidden" name="year" value={year} />
       <input type="hidden" name="month" value={month} />
-      <strong>{name}</strong>
+      <span className="goal-edit-user">
+        <span className="goal-edit-user-icon"><UserRound aria-hidden /></span>
+        <strong>{name}</strong>
+      </span>
       <label>
         <span className="sr-only">Meta de {name} (USD)</span>
         <Input
@@ -36,7 +40,8 @@ export function GoalForm({
           aria-label={`Meta de ${name} en USD`}
         />
       </label>
-      <Button type="submit" variant="secondary" disabled={pending}>
+      <Button type="submit" variant="primary" disabled={pending}>
+        <Save aria-hidden />
         {pending ? "Guardando…" : "Guardar"}
       </Button>
       {state.error && <small className="form-error">{state.error}</small>}

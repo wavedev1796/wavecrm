@@ -378,39 +378,96 @@
 
 /* Configuración general (solo ADMIN): una tarjeta por ajuste, con la piel de los demás formularios. */
 .settings-page {
-  max-width: 34rem;
+  display: grid;
+  width: 100%;
+  max-width: 1120px;
+  gap: 20px;
+  container-name: settings-layout;
+  container-type: inline-size;
 }
 .settings-card {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 20px 24px;
+  gap: 20px;
+  overflow: hidden;
+  padding: 25px 28px;
+  border-color: #e2eaf7;
+  background: linear-gradient(145deg, #fff 58%, #f4f8ff);
+  box-shadow: 0 8px 24px rgb(42 79 135 / 6%);
 }
 .settings-card h2 {
   margin: 0;
-  font-size: 1.125rem;
+  font-size: 1.35rem;
   font-weight: 700;
+  letter-spacing: -.025em;
 }
 .settings-card > p {
   margin: 0;
   color: var(--wave-muted-strong);
   font-size: 0.82rem;
 }
+.settings-section-heading {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  min-width: 0;
+}
+.settings-section-heading > div { min-width: 0; }
+.settings-section-heading h2 { margin: 1px 0 5px; color: #17233b; }
+.settings-section-heading p {
+  max-width: 760px;
+  margin: 0;
+  color: #596982;
+  font-size: .9rem;
+  line-height: 1.55;
+}
+.settings-section-icon {
+  display: grid;
+  flex: 0 0 54px;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  border: 1px solid #d9e7ff;
+  border-radius: 16px;
+  background: linear-gradient(145deg, #e5efff, #dceaff);
+  color: #2563eb;
+}
+.settings-section-icon svg { width: 26px; height: 26px; stroke-width: 2; }
+.settings-tax-decoration {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  width: 82px;
+  height: 82px;
+  color: #cfe0ff;
+  opacity: .72;
+  stroke-width: 2.4;
+}
 .settings-form {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
 .settings-form-row {
   display: flex;
-  align-items: flex-start;
-  gap: 12px;
+  align-items: end;
+  gap: 16px;
 }
 .settings-form-row .form-field {
   flex: 1;
+  min-width: 0;
 }
+.settings-form-row .form-field label { color: #17233b; font-size: .91rem; font-weight: 700; }
+.settings-form-row .form-field .input { min-height: 46px; border-color: #cad7eb; border-radius: 11px; background: #fff; }
 .settings-form-row .button {
-  margin-top: 21px;
+  min-width: 150px;
+  min-height: 46px;
+  margin: 0;
 }
 @media (max-width: 560px) {
   .settings-form-row {
@@ -420,4 +477,38 @@
   .settings-form-row .button {
     margin-top: 0;
   }
+}
+@media (max-width: 760px) {
+  .settings-card { padding: 20px; }
+  .settings-section-heading h2 { font-size: 1.2rem; }
+  .settings-section-icon { flex-basis: 46px; width: 46px; height: 46px; border-radius: 13px; }
+  .settings-tax-decoration { width: 58px; height: 58px; }
+}
+@media (max-width: 560px) {
+  .settings-card { padding: 18px 16px; }
+  .settings-section-heading { gap: 10px; }
+  .settings-section-heading p { font-size: .82rem; }
+  .settings-tax-decoration { right: -12px; opacity: .3; }
+  .settings-form-row .button { width: 100%; }
+}
+@container settings-layout (max-width: 760px) {
+  .settings-card { padding: 21px; }
+  .settings-page .goal-period-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .settings-page .goal-period-filters > .button { grid-column: 1 / -1; width: 100%; }
+  .settings-page .goal-edit-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .settings-page .goal-edit-user { grid-column: 1 / -1; }
+  .settings-page .goal-edit-row > label { grid-column: 1; }
+  .settings-page .goal-edit-row > .button { grid-column: 2; min-width: 112px; }
+  .settings-page .goal-edit-row .form-error,.settings-page .goal-edit-row .form-success { grid-column: 1 / -1; padding-left: 54px; }
+}
+@container settings-layout (max-width: 560px) {
+  .settings-card { padding: 18px 16px; }
+  .settings-form-row { align-items: stretch; flex-direction: column; }
+  .settings-form-row > .button { width: 100%; }
+  .settings-page .goal-period-filters { grid-template-columns: minmax(0, 1fr); }
+  .settings-page .goal-period-filters > .button { grid-column: 1; }
+  .settings-page .goal-team-summary { grid-template-columns: minmax(0, 1fr); }
+  .settings-section-heading { gap: 10px; }
+  .settings-section-heading p { font-size: .82rem; }
+  .settings-tax-decoration { right: -12px; opacity: .3; }
 }

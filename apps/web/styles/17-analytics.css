@@ -20,5 +20,38 @@
 .goal-team-summary{display:flex;gap:28px;flex-wrap:wrap;margin:14px 0}.goal-team-summary span{display:grid;gap:4px;color:var(--wave-muted-strong)}.goal-team-summary strong{color:var(--wave-text)}
 .goal-card-empty{font-size:.9rem!important}
 .goal-card>small{display:block;margin-top:6px;color:var(--wave-muted-strong);font-size:.72rem}
+.sales-goals{gap:20px}
+.goal-period-filters{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;align-items:end;gap:16px;padding:15px 17px;border:1px solid #e1e9f7;border-radius:16px;background:linear-gradient(120deg,#f4f7fd,#f8faff)}
+.goal-period-filters label{gap:7px;color:#17233b;font-size:.9rem;font-weight:700}
+.goal-filter-label{display:flex;align-items:center;gap:9px}
+.goal-filter-label svg{width:19px;height:19px;color:#2563eb}
+.goal-period-filters .select-control,.goal-period-filters input{width:100%;height:44px;padding-inline:12px;border:1px solid #ccd8ea;border-radius:11px;background:#fff;color:#17233b;font-size:.9rem}
+.goal-period-filters>.button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:170px;min-height:44px;border:1px solid #cbd9ef;border-radius:11px;background:#fff;color:#1b2b4c;box-shadow:0 3px 8px rgb(42 79 135 / 5%)}
+.goal-period-filters>.button:hover{border-color:#a9c2ed;background:#f4f8ff}
+.goal-period-filters>.button svg{width:18px;height:18px;color:#2563eb}
+.goal-team-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:0}
+.goal-summary-card{position:relative;display:grid;grid-template-columns:54px minmax(0,1fr);grid-template-rows:auto auto;align-content:center;column-gap:13px;min-height:112px;overflow:hidden;padding:17px 20px;border:1px solid #dce8fc;border-radius:17px;background:linear-gradient(120deg,#edf4ff,#e3efff)}
+.goal-summary-card:after{position:absolute;right:-38px;bottom:-72px;width:150px;height:150px;border-radius:50%;background:radial-gradient(circle,rgb(111 158 245 / 12%) 0 35%,rgb(111 158 245 / 5%) 36% 58%,transparent 70%);content:""}
+.goal-summary-card--won{border-color:#d6f1e4;background:linear-gradient(120deg,#effbf5,#e1f8ed)}
+.goal-summary-card--won:after{background:radial-gradient(circle,rgb(45 185 112 / 12%) 0 35%,rgb(45 185 112 / 5%) 36% 58%,transparent 70%)}
+.goal-summary-icon{grid-row:span 2;display:grid;place-items:center;width:54px;height:54px;border:1px solid #d7e6ff;border-radius:14px;background:#dceaff;color:#2563eb}
+.goal-summary-icon svg{width:26px;height:26px}
+.goal-summary-card--won .goal-summary-icon{border-color:#c9f0dc;background:#d3f6e4;color:#17a95b}
+.goal-summary-label{align-self:end;color:#233b68;font-size:.9rem;font-weight:700}
+.goal-summary-card--won .goal-summary-label{color:#145b3a}
+.goal-summary-card strong{align-self:start;color:#132447;font-size:1.55rem;font-weight:800;letter-spacing:-.035em;font-variant-numeric:tabular-nums}
+.goal-summary-card--won strong{color:#10291c}
+.goal-edit-list{gap:0}
+.goal-edit-row{grid-template-columns:minmax(220px,1fr) minmax(180px,.9fr) auto;gap:14px;padding:13px 0;border-bottom-color:#e5ebf5}
+.goal-edit-user{display:flex;align-items:center;gap:12px;min-width:0}
+.goal-edit-user strong{overflow:hidden;color:#1a2b4e;font-size:.95rem;text-overflow:ellipsis;white-space:nowrap}
+.goal-edit-user-icon{display:grid;flex:0 0 42px;place-items:center;width:42px;height:42px;border:1px solid #dbe8fb;border-radius:12px;background:#eaf2ff;color:#3474e6}
+.goal-edit-user-icon svg{width:21px;height:21px}
+.goal-edit-row .input{min-height:44px;border-color:#ccd8ea;border-radius:11px;background:#fff}
+.goal-edit-row>.button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-width:125px;min-height:44px;border-radius:11px}
+.goal-edit-row>.button svg{width:17px;height:17px}
+.goal-edit-row .form-error,.goal-edit-row .form-success{padding-left:54px;font-size:.78rem}
+.sales-goals>.alert{margin:0}
 @media(max-width:780px){.analytics-grid{grid-template-columns:1fr}.goal-edit-row{grid-template-columns:1fr minmax(120px,1fr)}.goal-edit-row>button{grid-column:2}.goal-edit-row .form-error,.goal-edit-row .form-success{grid-column:1/-1}}
+@media(max-width:680px){.goal-period-filters{grid-template-columns:1fr 1fr}.goal-period-filters>.button{grid-column:1/-1;width:100%}.goal-team-summary{grid-template-columns:1fr}.goal-edit-row{grid-template-columns:minmax(0,1fr) auto}.goal-edit-user{grid-column:1/-1}.goal-edit-row>label{grid-column:1}.goal-edit-row>.button{grid-column:2;min-width:110px}}
 @media print{.sidebar,.topbar,.analytics-filters,.report-actions{display:none!important}.main-area{margin:0}.page-content{padding:0}.analytics-page{gap:10px}.analytics-metrics{grid-template-columns:repeat(3,1fr)}.card{break-inside:avoid;box-shadow:none!important}.analytics-grid{grid-template-columns:1fr 1fr}}

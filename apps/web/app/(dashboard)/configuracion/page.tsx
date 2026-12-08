@@ -8,6 +8,7 @@ import { SettingsForm } from "../../../features/configuracion/settings-form";
 import { GoalForm } from "@/features/analytics/goal-form";
 import { formatMoney } from "@/lib/format";
 import { Select } from "@/components/ui/select";
+import { CalendarDays, ChartNoAxesColumnIncreasing, Layers3, Percent, Target, Trophy } from "lucide-react";
 
 export default async function ConfiguracionPage({
   searchParams,
@@ -47,20 +48,31 @@ export default async function ConfiguracionPage({
     : null;
   return (
     <div className="settings-page">
-      <Card className="settings-card">
-        <h2>{CONFIGURACION.iva.titulo}</h2>
-        <p>{CONFIGURACION.iva.ayuda}</p>
+      <Card className="settings-card settings-tax-card">
+        <header className="settings-section-heading">
+          <span className="settings-section-icon"><Layers3 aria-hidden /></span>
+          <div>
+            <h2>{CONFIGURACION.iva.titulo}</h2>
+            <p>{CONFIGURACION.iva.ayuda}</p>
+          </div>
+          <Percent className="settings-tax-decoration" aria-hidden />
+        </header>
         <SettingsForm taxRate={settings.taxRate} />
       </Card>
       <Card className="settings-card sales-goals">
-        <h2>Metas mensuales</h2>
-        <p>
-          Define la meta comercial en USD por vendedor. El avance se calcula con
-          negocios actualmente ganados y su fecha de cierre en hora de Ecuador.
-        </p>
-        <form method="get" className="analytics-filters">
+        <header className="settings-section-heading">
+          <span className="settings-section-icon settings-section-icon--goal"><Target aria-hidden /></span>
+          <div>
+            <h2>Metas mensuales</h2>
+            <p>
+              Define la meta comercial en USD por vendedor. El avance se calcula con
+              negocios actualmente ganados y su fecha de cierre en hora de Ecuador.
+            </p>
+          </div>
+        </header>
+        <form method="get" className="analytics-filters goal-period-filters">
           <label>
-            Mes{" "}
+            <span className="goal-filter-label"><CalendarDays aria-hidden />Mes</span>
             <Select name="month" defaultValue={String(month)}>
               {Array.from({ length: 12 }, (_, i) => (
                 <option key={i + 1} value={i + 1}>
@@ -73,7 +85,7 @@ export default async function ConfiguracionPage({
             </Select>
           </label>
           <label>
-            Año{" "}
+            <span className="goal-filter-label"><CalendarDays aria-hidden />Año</span>
             <input
               type="number"
               name="year"
@@ -83,19 +95,23 @@ export default async function ConfiguracionPage({
             />
           </label>
           <button className="button button--secondary" type="submit">
+            <ChartNoAxesColumnIncreasing aria-hidden />
             Ver periodo
           </button>
         </form>
         {goals ? (
           <>
             <div className="goal-team-summary">
-              <span>
-                Meta del equipo <strong>{formatMoney(goals.totalGoal)}</strong>
-              </span>
-              <span>
-                Ganado este mes{" "}
+              <article className="goal-summary-card goal-summary-card--target">
+                <span className="goal-summary-icon"><Target aria-hidden /></span>
+                <span className="goal-summary-label">Meta del equipo</span>
+                <strong>{formatMoney(goals.totalGoal)}</strong>
+              </article>
+              <article className="goal-summary-card goal-summary-card--won">
+                <span className="goal-summary-icon"><Trophy aria-hidden /></span>
+                <span className="goal-summary-label">Ganado este mes</span>
                 <strong>{formatMoney(goals.totalWonSubtotal)}</strong>
-              </span>
+              </article>
             </div>
             <div className="goal-edit-list">
               {goals.rows.map((row) => (
