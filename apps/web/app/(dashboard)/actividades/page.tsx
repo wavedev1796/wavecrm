@@ -15,6 +15,7 @@ type Params = {
   period?: string;
   view?: string;
   dealId?: string;
+  crear?: string;
 };
 type Owner = { id: string; name: string };
 
@@ -61,7 +62,7 @@ export default async function ActivitiesPage({
             Organiza el seguimiento, identifica atrasos y distribuye el trabajo.
           </p>
         </div>
-        <NewActivityForm owners={owners} />
+        <NewActivityForm owners={owners} initialOpen={params.crear === "1"} />
       </section>
       {!result ? (
         <div className="activities-load-error card">

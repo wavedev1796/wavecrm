@@ -1,4 +1,16 @@
-import { ArrowRight, ChevronRight } from "lucide-react";
+import {
+  BriefcaseBusiness,
+  CalendarDays,
+  ChartNoAxesColumnIncreasing,
+  ChevronRight,
+  CircleOff,
+  Funnel as FunnelIcon,
+  Percent,
+  Plus,
+  ReceiptText,
+  Target,
+  Trophy,
+} from "lucide-react";
 import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
 import type { LossReason } from "@wave/shared";
@@ -79,7 +91,7 @@ export async function DashboardPanels({ from, to, ownerId, userId, admin }: Prop
       </section>
       <div className="dash-grid">
         <div className="dash-col">
-          <Panel title={t.embudo.titulo} note={t.embudo.descripcion} href="/pipeline" link={t.embudo.ver}>
+          <Panel icon={FunnelIcon} title={t.embudo.titulo} note={t.embudo.descripcion} href="/pipeline" link={t.embudo.ver}>
             {funnel.data ? (
               <Funnel rows={funnel.data} ownerId={ownerId} />
             ) : (
@@ -87,10 +99,14 @@ export async function DashboardPanels({ from, to, ownerId, userId, admin }: Prop
             )}
           </Panel>
           <Panel
+            className="dash-panel--pending"
             title={t.pendientes.titulo}
             note={t.pendientes.descripcion}
             href={`/actividades?assigneeId=${userId}`}
             link={t.pendientes.ver}
+            icon={CalendarDays}
+            actionHref={`/actividades?assigneeId=${userId}&crear=1`}
+            actionLabel={t.pendientes.crear}
           >
             {activities.data ? (
               <Pending activities={activities.data.data} userId={userId} />
@@ -104,6 +120,7 @@ export async function DashboardPanels({ from, to, ownerId, userId, admin }: Prop
             title={t.meta.titulo(monthLabel(year, month))}
             href={`/reportes?vista=vendedores&${monthQuery(year, month, ownerId)}`}
             link={t.meta.ver}
+            icon={Target}
           >
             {goals.data ? (
               <Goal goals={goals.data} ownerId={ownerId} admin={admin} />
@@ -120,7 +137,7 @@ export async function DashboardPanels({ from, to, ownerId, userId, admin }: Prop
               </dl>
             )}
           </Panel>
-          <Panel title={t.perdidas.titulo} href={report("cierres", "LOST")} link={t.perdidas.ver}>
+          <Panel icon={CircleOff} title={t.perdidas.titulo} href={report("cierres", "LOST")} link={t.perdidas.ver}>
             {losses.data ? (
               <Losses rows={losses.data} />
             ) : (
@@ -151,21 +168,43 @@ function Panel({
   note,
   href,
   link,
+  icon: Icon,
+  actionHref,
+  actionLabel,
+  className = "",
   children,
-}: Readonly<{ title: string; note?: string; href: string; link: string; children: React.ReactNode }>) {
+}: Readonly<{
+  title: string;
+  note?: string;
+  href: string;
+  link: string;
+  icon: typeof FunnelIcon;
+  actionHref?: string;
+  actionLabel?: string;
+  className?: string;
+  children: React.ReactNode;
+}>) {
   return (
-    <Card className="dash-panel">
+    <Card className={`dash-panel ${className}`}>
       <header className="dash-panel-head">
-        <div>
+        <div className="dash-panel-title">
+          <span className="dash-panel-icon"><Icon aria-hidden /></span>
+          <span>
           <h2>{title}</h2>
           {note && <p>{note}</p>}
+          </span>
         </div>
-        <Link className="dash-link" href={href}>
+        <Link className="dash-link dash-link--action" href={href}>
           {link}
-          <ArrowRight aria-hidden />
         </Link>
       </header>
       {children}
+      {actionHref && actionLabel && (
+        <Link className="dash-create-action" href={actionHref}>
+          <Plus aria-hidden />
+          {actionLabel}
+        </Link>
+      )}
     </Card>
   );
 }
@@ -173,18 +212,20 @@ function Panel({
 function Kpis({ summary, report }: Readonly<{ summary: Summary; report: (vista: string, status?: string) => string }>) {
   const closed = summary.wonCount + summary.lostCount;
   const cards = [
-    [t.kpi.abierto, formatMoney(summary.openSubtotal), t.kpi.abiertoDetalle(summary.openDealsCount), report("negocios", "OPEN")],
-    [t.kpi.ganado, formatMoney(summary.wonSubtotal), t.kpi.ganadoDetalle(formatMoney(summary.wonTotalWithTax)), report("cierres", "WON")],
-    [t.kpi.tasa, summary.winRate == null ? COMUN.sinDato : percent(summary.winRate), t.kpi.tasaDetalle(summary.wonCount, closed), report("cierres")],
-    [t.kpi.facturado, formatMoney(summary.invoicedSubtotal), t.kpi.facturadoDetalle(summary.invoicedCount), report("negocios", "WON")],
+    { label: t.kpi.abierto, value: formatMoney(summary.openSubtotal), detail: t.kpi.abiertoDetalle(summary.openDealsCount), href: report("negocios", "OPEN"), icon: BriefcaseBusiness, tone: "blue" },
+    { label: t.kpi.ganado, value: formatMoney(summary.wonSubtotal), detail: t.kpi.ganadoDetalle(formatMoney(summary.wonTotalWithTax)), href: report("cierres", "WON"), icon: Trophy, tone: "dark" },
+    { label: t.kpi.tasa, value: summary.winRate == null ? COMUN.sinDato : percent(summary.winRate), detail: t.kpi.tasaDetalle(summary.wonCount, closed), href: report("cierres"), icon: Percent, tone: "violet" },
+    { label: t.kpi.facturado, value: formatMoney(summary.invoicedSubtotal), detail: t.kpi.facturadoDetalle(summary.invoicedCount), href: report("negocios", "WON"), icon: ReceiptText, tone: "teal" },
   ] as const;
   return (
     <div className="kpi-grid dash-kpis">
-      {cards.map(([label, value, detail, href]) => (
-        <Link key={label} href={href} className={`card kpi-card${label === t.kpi.ganado ? " kpi-card--accent" : ""}`}>
-          <span>{label}</span>
+      {cards.map(({ label, value, detail, href, icon: Icon, tone }) => (
+        <Link key={label} href={href} className={`card kpi-card dash-kpi dash-kpi--${tone}`}>
+          <span className="dash-kpi-icon"><Icon aria-hidden /></span>
+          <span className="dash-kpi-label">{label}</span>
           <strong>{value}</strong>
           <small>{detail}</small>
+          <span className="dash-kpi-spark" aria-hidden><i /><i /><i /><i /><i /></span>
         </Link>
       ))}
     </div>
@@ -203,16 +244,19 @@ function Bar({ value, max, tone = "" }: Readonly<{ value: number; max: number; t
 function Funnel({ rows, ownerId }: Readonly<{ rows: FunnelRow[]; ownerId: string }>) {
   if (!rows.length)
     return (
-      <p className="dash-empty">
-        {t.embudo.vacio}{" "}
-        <Link className="dash-link" href={`/dashboard?periodo=90dias${ownerId ? `&ownerId=${ownerId}` : ""}`}>
+      <div className="dash-empty-state">
+        <span className="dash-empty-icon"><FunnelIcon aria-hidden /></span>
+        <strong>{t.embudo.vacio}</strong>
+        <p>Amplía el periodo para ver oportunidades que ya están en curso.</p>
+        <Link className="dash-empty-action" href={`/dashboard?periodo=90dias${ownerId ? `&ownerId=${ownerId}` : ""}`}>
+          <CalendarDays aria-hidden />
           {t.embudo.ampliar}
         </Link>
-      </p>
+      </div>
     );
   const max = Math.max(...rows.map((row) => Number(row.subtotal)));
   return (
-    <ol className="dash-bars">
+    <ol className="dash-bars dash-funnel">
       {rows.map((row) => (
         <li key={row.stageId}>
           <Link href="/pipeline">
@@ -233,7 +277,7 @@ function Funnel({ rows, ownerId }: Readonly<{ rows: FunnelRow[]; ownerId: string
 }
 
 function Losses({ rows }: Readonly<{ rows: LossRow[] }>) {
-  if (!rows.length) return <p className="dash-empty">{t.perdidas.vacio}</p>;
+  if (!rows.length) return <div className="dash-empty-state dash-empty-state--compact"><span className="dash-empty-icon"><ChartNoAxesColumnIncreasing aria-hidden /></span><strong>{t.perdidas.vacio}</strong><p>Aquí aparecerá el resumen cuando cierres negocios como perdidos.</p></div>;
   const sorted = [...rows].sort((a, b) => b.count - a.count || Number(b.subtotal) - Number(a.subtotal));
   return (
     <ol className="dash-bars">
@@ -315,7 +359,13 @@ function activityHref(activity: AgendaActivity, userId: string) {
 
 function Pending({ activities, userId }: Readonly<{ activities: AgendaActivity[]; userId: string }>) {
   const rows = actionable(activities);
-  if (!rows.length) return <p className="dash-empty">{t.pendientes.vacio}</p>;
+  if (!rows.length) return (
+    <div className="dash-empty-state dash-empty-state--pending">
+      <span className="dash-empty-icon"><CalendarDays aria-hidden /></span>
+      <strong>{t.pendientes.vacio}</strong>
+      <p>Registra una llamada, reunión o seguimiento para mantener tus oportunidades en movimiento.</p>
+    </div>
+  );
   return (
     <ul className="dash-pending">
       {rows.slice(0, PENDING_LIMIT).map((activity) => (

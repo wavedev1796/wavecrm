@@ -1,4 +1,4 @@
-import { Filter } from "lucide-react";
+import { BarChart3, Filter } from "lucide-react";
 import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
@@ -43,6 +43,13 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pa
 
   return (
     <div className="dashboard-page">
+      <header className="dash-page-heading">
+        <span className="dash-page-heading-icon"><BarChart3 aria-hidden /></span>
+        <div>
+          <h1>Resumen de ventas</h1>
+          <p>Visualiza el estado de tus oportunidades, resultados y metas.</p>
+        </div>
+      </header>
       <Card className="dash-toolbar">
         <div>
           <nav className="dash-presets" aria-label={t.filtros.periodo}>

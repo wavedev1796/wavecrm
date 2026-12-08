@@ -415,8 +415,8 @@ function EditActivityDialog({
   );
 }
 
-export function NewActivityForm({ owners }: { owners: Owner[] }) {
-  const [open, setOpen] = useState(false);
+export function NewActivityForm({ owners, initialOpen = false }: { owners: Owner[]; initialOpen?: boolean }) {
+  const [open, setOpen] = useState(initialOpen);
   const router = useRouter();
   return (
     <>

@@ -70,6 +70,7 @@ export const DASHBOARD = {
   pendientes: {
     titulo: "Tus pendientes",
     ver: "Ver agenda",
+    crear: "Crear actividad",
     descripcion: "Actividades vencidas y de hoy asignadas a ti.",
     error: "No pudimos cargar tus pendientes.",
     vacio: "No tienes actividades vencidas ni para hoy.",
