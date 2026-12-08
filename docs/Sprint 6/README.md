@@ -17,6 +17,9 @@ Los PDF recibidos contienen diagramas de flujo y casos planificados. El alcance 
 | CRM-104 | [Rendimiento, caché y validación Lighthouse](104 - Rendimiento, caché y validación Lighthouse.md) | Eduardo Garcia | Completo (5/5 criterios) |
 | CRM-105 | [Permisos estrictos por rol y aprobación de cierre](105 - Permisos estrictos por rol y aprobación de cierre.md) | Zaith Manangón | Completo (5/5 criterios) |
 | CRM-106 | [Canal de contacto, campos del negocio y monto estimado](106 - Canal de contacto, campos del negocio y monto estimado.md) | Eduardo Garcia | Completo (5/5 criterios) |
+| CRM-98 | [Reemisión lee la factura nueva de Billing](98 - Reemisión lee la factura nueva de Billing.md) | Zaith Manangón | Completo (3/3 criterios) |
+| CRM-101 | [Comprador de Billing en factura.comprador](101 - Comprador de Billing en factura.comprador.md) | Zaith Manangón | Completo (2/2 criterios) |
+| Bug | [Pantalla en blanco al enviar a facturación](Pantalla en blanco al enviar a facturación.md) | Zaith Manangón | Completo (3/3 criterios) |
 
 ## Validación
 

@@ -20,6 +20,7 @@ import { billingStatus, buyerOptions, toBuyer, toInvoiceLines } from "./billing-
 const NOT_CONFIGURED = "La facturación no está configurada.";
 const SENDING = "Ya se está enviando.";
 const NO_INVOICE = "Aún no hay factura en Wave Billing.";
+const NO_NEW_INVOICE = "Wave Billing no devolvió la factura reemitida.";
 const SETTINGS = [
   "WAVE_BILLING_URL",
   "WAVE_BILLING_API_KEY",
@@ -53,16 +54,20 @@ function messageOf(text: string, status: number) {
 }
 
 /** Campos de la fila desde un comprobante de Billing. */
-const fromBilling = (d: any) => ({
-  status: billingStatus(d.estado),
-  accessKey: d.claveAcceso,
-  sequential: d.secuencial,
-  authorizationNumber: d.numeroAutorizacion,
-  authorizedAt: d.fechaAutorizacion ? new Date(d.fechaAutorizacion) : null,
-  messages: d.mensajes ?? [],
+const fromBilling = (d: any) => {
   // El comprador que Billing registró manda sobre el que se eligió en el diálogo; sin él, queda el enviado.
-  ...(d.comprador && typeof d.comprador === "object" ? { buyer: d.comprador } : {}),
-});
+  // Billing lo guarda en `factura.comprador` (su Comprobante); `comprador` en raíz queda como respaldo.
+  const buyer = d.factura?.comprador ?? d.comprador;
+  return {
+    status: billingStatus(d.estado),
+    accessKey: d.claveAcceso,
+    sequential: d.secuencial,
+    authorizationNumber: d.numeroAutorizacion,
+    authorizedAt: d.fechaAutorizacion ? new Date(d.fechaAutorizacion) : null,
+    messages: d.mensajes ?? [],
+    ...(buyer && typeof buyer === "object" ? { buyer } : {}),
+  };
+};
 
 @Injectable()
 export class BillingService {
@@ -158,14 +163,19 @@ export class BillingService {
     const raced = await this.claim(quote.id, row, { status: "PENDING", buyer: comprador }, from);
     if (raced) return this.view(raced, quote.number);
     const result = await this.call(cfg, `/api/v1/facturas/${row.accessKey}/reemitir`, { method: "POST", body: { comprador } });
-    if (!result.ok) {
-      // Sin respuesta: la reemisión pudo haber ocurrido, así que no se vuelve a ofrecer la clave vieja; Consultar reconcilia desde FAILED.
-      const data = result.reachable ? { status: row.status } : { status: "FAILED" as const, messages: [UNREACHABLE] };
+    // Billing responde `{ nueva, rechazada }` (billing_wave/src/sri/emitir.ts); `nueva` es el comprobante que manda (CRM-98).
+    const payload = result.ok ? (result.data?.nueva ?? result.data) : undefined;
+    if (!payload?.claveAcceso) {
+      // Billing la rechazó: la fila vuelve a como estaba. Sin respuesta, o sin la factura nueva en ella, la reemisión pudo
+      // haber ocurrido: no se vuelve a ofrecer la clave vieja ni se escriben campos vacíos; Consultar reconcilia desde FAILED.
+      const rejected = !result.ok && result.reachable;
+      const message = result.ok ? NO_NEW_INVOICE : UNREACHABLE;
+      const data = rejected ? { status: row.status } : { status: "FAILED" as const, messages: [message] };
       await this.prisma.billingHandoff.update({ where: { quoteId: quote.id }, data: { ...data, buyer: row.buyer as never } });
       this.cache.deletePrefix("analytics:");
-      throw result.reachable ? new UnprocessableEntityException(result.message) : new BadGatewayException(UNREACHABLE);
+      throw rejected ? new UnprocessableEntityException(result.message) : new BadGatewayException(message);
     }
-    const data = fromBilling(result.data);
+    const data = fromBilling(payload);
     const saved = await this.prisma.billingHandoff.update({ where: { quoteId: quote.id }, data: { ...data, attempts: { increment: 1 } } });
     this.cache.deletePrefix("analytics:");
     await this.audit("BILLING_REISSUED", dealId, actor, {

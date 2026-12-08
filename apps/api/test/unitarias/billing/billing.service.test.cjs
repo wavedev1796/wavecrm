@@ -209,17 +209,43 @@ test("refresh: SENT pasa a AUTHORIZED y audita; 404 deja la fila; AUTHORIZED 409
   assert.equal(c.state.audit.length, 0);
 });
 
+// Contrato real de POST /facturas/:clave/reemitir (billing_wave/src/sri/emitir.ts): el comprobante nuevo va en `nueva`.
+const reissued = (nueva) => ({ nueva, rechazada: { ...ok, claveAcceso: ACCESS_KEY, estado: "DEVUELTA" } });
+
 test("reissue: comprador actual, nueva clave y auditoría; AUTHORIZED 409", async () => {
-  mockFetch(() => reply(200, { ...ok, claveAcceso: NEW_KEY, secuencial: "000000002" }));
-  const a = setup({ handoff: row("RETURNED"), co: { ...company, legalName: "NUEVA S.A." } });
+  const avisoNuevo = { tipo: "INFORMATIVO", mensaje: "Autorizada en reemisión" };
+  mockFetch(() => reply(200, reissued({ ...ok, claveAcceso: NEW_KEY, secuencial: "000000002", numeroAutorizacion: NEW_KEY, mensajes: [avisoNuevo] })));
+  const previa = { authorizationNumber: null, messages: [{ tipo: "ERROR", mensaje: "ARCHIVO NO CUMPLE ESTRUCTURA XML" }] };
+  const a = setup({ handoff: row("RETURNED", previa), co: { ...company, legalName: "NUEVA S.A." } });
   const view = await a.service.reissue("deal-1", { buyer: "COMPANY" }, vendedor);
   assert.equal(calls[0].url, `https://billing.test/api/v1/facturas/${ACCESS_KEY}/reemitir`);
   assert.equal(JSON.parse(calls[0].init.body).comprador.razonSocial, "NUEVA S.A.");
   assert.equal(view.accessKey, NEW_KEY);
   assert.equal(view.sequential, "000000002");
+  assert.equal(view.status, "AUTHORIZED");
+  assert.equal(view.invoiceNumber, "001-001-000000002");
+  // CRM-98: la fila guardada queda con la factura nueva, no con la rechazada ni con campos vacíos.
+  const h = a.state.handoff;
+  assert.deepEqual([h.accessKey, h.sequential, h.status, h.authorizationNumber], [NEW_KEY, "000000002", "AUTHORIZED", NEW_KEY]);
+  assert.deepEqual(h.messages, [avisoNuevo]);
+  assert.equal(h.attempts, 2);
   assert.deepEqual(a.state.audit.map((x) => [x.action, x.changes.previousAccessKey, x.changes.accessKey]), [["BILLING_REISSUED", ACCESS_KEY, NEW_KEY]]);
   await rejects(setup({ handoff: row("AUTHORIZED") }).service.reissue("deal-1", { buyer: "COMPANY" }, vendedor), 409);
   await rejects(setup({ handoff: row("RETURNED"), co: null }).service.reissue("deal-1", { buyer: "COMPANY" }, vendedor), 400);
+});
+
+test("CRM-98: reissue sin claveAcceso en la respuesta no sobrescribe la fila: FAILED, comprador restaurado y 502", async () => {
+  for (const body of [{ ...ok, claveAcceso: undefined }, reissued({ ...ok, claveAcceso: undefined }), {}]) {
+    mockFetch(() => reply(200, body));
+    const a = setup({ handoff: row("RETURNED", { buyer: { previo: true } }) });
+    await assert.rejects(a.service.reissue("deal-1", { buyer: "COMPANY" }, vendedor), (e) => e.getStatus() === 502);
+    assert.equal(a.state.handoff.status, "FAILED");
+    assert.equal(a.state.handoff.accessKey, ACCESS_KEY);
+    assert.equal(a.state.handoff.sequential, "000000001");
+    assert.deepEqual(a.state.handoff.buyer, { previo: true });
+    assert.equal(a.state.handoff.attempts, 1);
+    assert.equal(a.state.audit.length, 0);
+  }
 });
 
 test("reissue fallido restaura el estado anterior", async () => {
@@ -263,7 +289,7 @@ test("vendedor ajeno: 404 y Billing no se llama", async () => {
 
 test("dos reissue simultáneos: el segundo recibe 409", async () => {
   let release;
-  mockFetch(() => new Promise((resolve) => (release = () => resolve(reply(200, ok)))));
+  mockFetch(() => new Promise((resolve) => (release = () => resolve(reply(200, reissued({ ...ok, claveAcceso: NEW_KEY }))))));
   const { service } = setup({ handoff: row("RETURNED") });
   const first = service.reissue("deal-1", { buyer: "COMPANY" }, vendedor);
   await new Promise((r) => setTimeout(r, 10));
@@ -298,6 +324,18 @@ test("el comprador que devuelve Billing reemplaza al elegido; sin él se conserv
   const b = setup();
   await b.service.send("deal-1", dto, vendedor);
   assert.equal(b.state.handoff.buyer.razonSocial, "ACME S.A.");
+});
+
+test("CRM-101: refresh y reissue toman el comprador de factura.comprador (formato real de Billing)", async () => {
+  const registrado = { tipoIdentificacion: "04", identificacion: "1792458123001", razonSocial: "ACME REGISTRADA" };
+  mockFetch(() => reply(200, { ...ok, factura: { comprador: registrado } }));
+  const a = setup({ handoff: row("SENT", { buyer: { previo: true } }) });
+  await a.service.refresh("deal-1", vendedor);
+  assert.deepEqual(a.state.handoff.buyer, registrado);
+  mockFetch(() => reply(200, { nueva: { ...ok, claveAcceso: NEW_KEY, factura: { comprador: registrado } } }));
+  const b = setup({ handoff: row("RETURNED", { buyer: { previo: true } }) });
+  await b.service.reissue("deal-1", { buyer: "COMPANY" }, vendedor);
+  assert.deepEqual(b.state.handoff.buyer, registrado);
 });
 
 test("email: solo AUTHORIZED; con y sin correo; audita", async () => {
