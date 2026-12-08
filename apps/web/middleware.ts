@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { API_URL } from "@/lib/api";
-import { clearSession, readSession, SESSION_EXPIRED_PATH, writeSession } from "@/lib/session";
+import { clearSession, readSession, secondsUntilExpiry, SESSION_EXPIRED_PATH, writeSession } from "@/lib/session";
 
 const PUBLIC_PATHS = new Set([
   "/login",
@@ -18,7 +18,7 @@ export async function middleware(request: NextRequest) {
       ? NextResponse.next()
       : redirectTo("/login", request);
   }
-  if (session.accessToken) {
+  if (session.accessToken && !expiresSoon(session.accessToken)) {
     if (await accessTokenIsActive(session.accessToken)) {
       return pathname === "/login"
         ? redirectTo("/dashboard", request)
@@ -44,6 +44,23 @@ export async function middleware(request: NextRequest) {
 }
 
 type Tokens = { accessToken: string; refreshToken: string };
+
+/**
+ * Un access token que caduca antes de que termine la petición se renueva ya. Si caducara a mitad de una
+ * server action (enviar a facturación espera a Billing hasta 20 s), el API respondería 401 y el redirect a
+ * /login dentro de la acción lo resolvería Next en el servidor: rota el refresh en una respuesta que el
+ * navegador nunca recibe, la página queda rota y la sesión cae.
+ * ponytail: margen fijo; súbelo si alguna petición llega a durar más de un minuto.
+ */
+const ACCESS_MARGIN_S = 60;
+
+function expiresSoon(accessToken: string) {
+  try {
+    return secondsUntilExpiry(accessToken) < ACCESS_MARGIN_S;
+  } catch {
+    return false; // Token ilegible: decide el API en /auth/me.
+  }
+}
 
 async function accessTokenIsActive(accessToken: string) {
   try {

@@ -72,6 +72,15 @@ test('sin access token renueva con el refresh y escribe las cookies nuevas', asy
   );
 });
 
+test('un access token a punto de caducar se renueva antes: no caduca a mitad de la petición', async () => {
+  const renewed = { accessToken: token(900), refreshToken: token(28_800) };
+  api({ refresh: renewed });
+  const response = await visit('/pipeline', { wave_access: token(30), wave_refresh: token(28_800) });
+  expect(passes(response)).toBe(true);
+  expect(response.cookies.get('wave_access')?.value).toBe(renewed.accessToken);
+  expect(fetchMock).not.toHaveBeenCalledWith(expect.stringMatching(/\/auth\/me$/), expect.anything());
+});
+
 test('renovaciones simultáneas con el mismo refresh comparten una sola llamada durante 10 s', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout'] });
   api({ refresh: { accessToken: token(900), refreshToken: token(28_800) } });

@@ -40,7 +40,7 @@ const cookieOptions = {
  * a la vez que el token sin duplicar aquí la duración que decide el API. No verifica la
  * firma: nunca se usa para autorizar, eso lo hace el API en cada petición.
  */
-function secondsUntilExpiry(token: string) {
+export function secondsUntilExpiry(token: string) {
   const payload = token.split('.')[1] ?? '';
   const { exp } = JSON.parse(atob(payload.replaceAll('-', '+').replaceAll('_', '/'))) as {
     exp: number;
