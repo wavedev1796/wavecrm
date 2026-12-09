@@ -17,3 +17,5 @@ Conservar versiones de cotización con snapshots históricos y preparar la trans
 ## Validación
 
 CRM-27 y CRM-28 fueron migrados en desarrollo y pruebas. CRM-27 validó administración y reutilización del catálogo por HTTP; CRM-28 validó el flujo de pipeline HTTP (12/12). Las unitarias API pasan 276/276 y las pruebas web de esos tickets 51/51. CRM-29 añade edición, vista previa y el listado `/cotizaciones` con filtros; CRM-30, el documento imprimible de cada versión. CRM-31 entrega la venta ganada a Wave Billing desde la ficha (enviar, reintentar, consultar, reemitir, reenviar, RIDE y XML), añade la página *Configuración* con el IVA general y bloquea reversar o eliminar una venta con factura; unitarias API 330/330 y web 465/465, recorrido real contra Billing en ambiente de pruebas. El envío de la cotización por correo queda en CRM-36.
+
+Correcciones posteriores de CRM-31 (2026-12-09): URL de Billing normalizada cuando tiene barra final y acción «Consultar» disponible para reconciliar entregas `FAILED`. Detalle en [31 - Puente a Wave Billing](31%20-%20Puente%20a%20Wave%20Billing.md).

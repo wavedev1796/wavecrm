@@ -316,7 +316,9 @@ export class BillingService {
 
   /** Llamada cruda a Billing: la clave y el tiempo máximo viven aquí. Lanza si no hay red o se agota el tiempo. */
   private request(cfg: Config, path: string, init: { method?: string; body?: unknown } = {}) {
-    return fetch(cfg.WAVE_BILLING_URL + path, {
+    const baseUrl = cfg.WAVE_BILLING_URL.replace(/\/+$/, "");
+    const route = path.startsWith("/") ? path : `/${path}`;
+    return fetch(baseUrl + route, {
       method: init.method ?? "GET",
       headers: { "x-api-key": cfg.WAVE_BILLING_API_KEY, "Content-Type": "application/json" },
       body: init.body === undefined ? undefined : JSON.stringify(init.body),

@@ -79,6 +79,38 @@ Técnicas:
 - `GET /api/deals/:id/billing/ride` → `200 application/pdf` (inline), `/xml` → `200 application/xml` (adjunto), `/otro` → `404`. El log del servidor no muestra el encabezado `x-api-key`; las unitarias comprueban que la clave no aparece en respuestas ni en auditoría.
 - *Configuración*: rechaza 12 con «Elige un IVA que Wave Billing acepte: 15, 8, 5 o 0.» y conserva lo escrito.
 
+## Normalización de URL base de Billing (2026-12-09)
+
+### Implementación
+
+- `apps/api/src/modules/billing/billing.service.ts`: elimina las barras finales de `WAVE_BILLING_URL` y asegura una sola barra entre la base y la ruta.
+- `apps/api/test/unitarias/billing/billing.service.test.cjs`: verifica que una base con `/` final llame a `/api/v1/facturas` sin `//api`.
+
+### Decisiones
+
+- Se normaliza al construir la petición, por lo que ambas variantes de la URL base (`https://…` y `https://…/`) funcionan sin cambiar configuración.
+
+### Validación
+
+- Se agregó una prueba unitaria para la URL con barra final.
+- No se ejecutaron pruebas durante esta publicación.
+
+## Consulta de entregas FAILED (2026-12-09)
+
+### Implementación
+
+- `apps/web/features/billing/billing-card.tsx`: muestra «Consultar» para `SENT` y `FAILED`, manteniendo «Reintentar» para `FAILED`.
+- `apps/web/features/billing/billing-card.test.tsx`: cubre la reconciliación de `FAILED` hasta factura autorizada y la visualización de PDF/XML.
+
+### Decisiones
+
+- `FAILED` puede representar un timeout en el que Billing sí alcanzó a emitir la factura. «Consultar» ejecuta `refreshBillingAction` para reconciliar; no sustituye la acción explícita «Reintentar».
+
+### Validación
+
+- Se agregó prueba de interfaz para consultar desde `FAILED` y reflejar una factura ya autorizada.
+- No se ejecutaron pruebas durante esta publicación.
+
 ## Pendientes
 
 - Habilitar el RUC del emisor de pruebas en Billing o en el SRI para ver una factura **Autorizada** y probar *Reenviar por correo* de punta a punta.

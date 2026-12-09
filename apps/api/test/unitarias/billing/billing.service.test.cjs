@@ -108,6 +108,19 @@ test("envío exitoso: cuerpo, fila y auditoría", async () => {
   assert.ok(!everything([view, state.audit]).includes(KEY));
 });
 
+test("WAVE_BILLING_URL con barra final no duplica el slash de la ruta", async () => {
+  mockFetch(() => reply(200, ok));
+  const saved = env.WAVE_BILLING_URL;
+  env.WAVE_BILLING_URL = "https://billing.test/";
+  try {
+    await setup().service.send("deal-1", dto, vendedor);
+    assert.equal(calls[0].url, "https://billing.test/api/v1/facturas");
+    assert.doesNotMatch(calls[0].url, /\/\/api\//);
+  } finally {
+    env.WAVE_BILLING_URL = saved;
+  }
+});
+
 test("fila ya autorizada: no llama a Billing", async () => {
   mockFetch(() => reply(200, ok));
   const { state, service } = setup();
