@@ -42,7 +42,7 @@ export default async function DealPage({
       <Link className="back-link" href={"/pipeline?pipelineId=" + encodeURIComponent(deal.pipelineId)}>
         {NEGOCIO.volver}
       </Link>
-      <DealDetailTabs deal={deal} options={{ ...options, users: assignableOwners(options.users, me) }} canReopen={canReopen} timeline={timeline} billing={billing} members={options.users} defaultTaxRate={taxRate ?? IVA_SUGGESTIONS[0]} />
+      <DealDetailTabs deal={deal} options={{ ...options, users: assignableOwners(options.users, me) }} canReopen={canReopen} canAddPayments={canReopen || deal.ownerId === me?.id} timeline={timeline} billing={billing} members={options.users} defaultTaxRate={taxRate ?? IVA_SUGGESTIONS[0]} />
     </div>
   );
 }

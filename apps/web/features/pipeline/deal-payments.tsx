@@ -21,7 +21,7 @@ type Errors = Partial<Record<"amount" | "paidAt" | "note", string>>;
  * Abonos sin comprobante (P6): total a cobrar, abonado y saldo (los calcula el API), la lista y el alta.
  * Borrar es solo de un ADMIN; un rechazado no recibe abonos.
  */
-export function DealPayments({ deal, canDelete }: Readonly<{ deal: DealDetail; canDelete: boolean }>) {
+export function DealPayments({ deal, canDelete, canAdd }: Readonly<{ deal: DealDetail; canDelete: boolean; canAdd: boolean }>) {
   const [feedback, setFeedback] = useState<{ tone: "error" | "success"; message: string } | null>(null);
   const [errors, setErrors] = useState<Errors>({});
   const [pending, startTransition] = useTransition();
@@ -111,6 +111,8 @@ export function DealPayments({ deal, canDelete }: Readonly<{ deal: DealDetail; c
       </Card>
       {deal.status === "REJECTED" ? (
         <Card className="contact-related deal-payments-entry"><Alert tone="note">{texto.bloqueado}</Alert></Card>
+      ) : !canAdd ? (
+        <Card className="contact-related deal-payments-entry"><Alert tone="note">{texto.sinPermiso}</Alert></Card>
       ) : (
         <Card className="contact-related deal-payments-entry">
           <header className="deal-payments-entry-heading">

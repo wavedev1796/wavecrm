@@ -57,11 +57,12 @@ export function DealDetailTabs({
   deal,
   options,
   canReopen,
+  canAddPayments,
   timeline,
   members,
   defaultTaxRate,
   billing,
-}: Readonly<{ deal: DealDetail; billing: BillingLoad; options: Options; canReopen: boolean; timeline: TimelineResult; members: Member[]; defaultTaxRate: number }>) {
+}: Readonly<{ deal: DealDetail; billing: BillingLoad; options: Options; canReopen: boolean; canAddPayments: boolean; timeline: TimelineResult; members: Member[]; defaultTaxRate: number }>) {
   const [active, setActive] = useState<TabId>("summary");
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const locked = deal.status !== "OPEN";
@@ -159,7 +160,7 @@ export function DealDetailTabs({
         <DealQualification key={deal.status} deal={deal} locked={locked} />
       </section>
       <section id="deal-panel-payments" role="tabpanel" aria-labelledby="deal-tab-payments" className="deal-tab-panel" tabIndex={0} hidden={active !== "payments"}>
-        <DealPayments deal={deal} canDelete={canReopen} />
+        <DealPayments deal={deal} canDelete={canReopen} canAdd={canAddPayments} />
       </section>
 
     </div>

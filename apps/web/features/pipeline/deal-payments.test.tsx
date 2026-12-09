@@ -21,7 +21,7 @@ const paid: DealDetail = {
 };
 
 test("muestra lo que se cobra, lo abonado y el saldo, y lista cada abono con su fecha, autor y nota", () => {
-  render(<DealPayments deal={paid} canDelete={false} />);
+  render(<DealPayments deal={paid} canDelete={false} canAdd />);
   const resumen = screen.getByText("Saldo pendiente").closest("dl")!;
   expect(resumen).toHaveTextContent(/Total a cobrar.*135,00/);
   expect(resumen).toHaveTextContent(/Abonado.*100,00/);
@@ -37,7 +37,7 @@ test("registrar un abono muestra el error del campo o confirma y limpia el formu
   add.mockResolvedValueOnce({ fieldErrors: { amount: "Ingresa el abono con coma para los centavos, por ejemplo 250 o 250,50." } });
   add.mockResolvedValueOnce({});
   const user = userEvent.setup();
-  render(<DealPayments deal={{ ...baseDeal, payments: [] }} canDelete={false} />);
+  render(<DealPayments deal={{ ...baseDeal, payments: [] }} canDelete={false} canAdd />);
   expect(screen.getByText("Aún no hay abonos registrados.")).toBeInTheDocument();
   const monto = screen.getByLabelText(/Monto \(USD\)/);
   await user.type(monto, "8.45");
@@ -54,16 +54,23 @@ test("registrar un abono muestra el error del campo o confirma y limpia el formu
   expect(monto).toHaveValue("");
 });
 
+test("un vendedor sin permiso no ve el formulario y recibe una explicación", () => {
+  render(<DealPayments deal={{ ...paid, ownerId: "user-2" }} canDelete={false} canAdd={false} />);
+  expect(screen.getByText("Solo el responsable del negocio o un administrador puede registrar abonos.")).toBeInTheDocument();
+  expect(screen.queryByLabelText(/Monto \(USD\)/)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Registrar abono" })).toBeNull();
+});
+
 test("un ADMIN borra un abono tras confirmar; un rechazado no recibe abonos", async () => {
   vi.stubGlobal("confirm", vi.fn(() => true));
   remove.mockResolvedValue({});
   const user = userEvent.setup();
-  const { rerender } = render(<DealPayments deal={paid} canDelete />);
+  const { rerender } = render(<DealPayments deal={paid} canDelete canAdd />);
   await user.click(screen.getByRole("button", { name: /Borrar el abono de .*100,00/ }));
   expect(window.confirm).toHaveBeenCalledWith("¿Borrar este abono? Queda registrado en el historial.");
   await waitFor(() => expect(remove).toHaveBeenCalledWith("d1", "pay-1"));
   expect(await screen.findByText("Abono borrado.")).toBeInTheDocument();
-  rerender(<DealPayments deal={{ ...paid, status: "REJECTED" }} canDelete />);
+  rerender(<DealPayments deal={{ ...paid, status: "REJECTED" }} canDelete canAdd />);
   expect(screen.getByText("Reversa el negocio para registrar abonos.")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Registrar abono" })).toBeNull();
 });

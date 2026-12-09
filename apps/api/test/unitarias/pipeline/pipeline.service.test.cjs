@@ -889,7 +889,7 @@ test("P6: un abono no pasa el saldo con IVA, no es futuro y queda en la auditorÃ
   // Otro vendedor no ve el negocio.
   await assert.rejects(
     service(prisma).addPayment("deal-1", { amount: 1, paidAt: day("2026-11-01") }, { id: "user-9", role: "VENDEDOR" }),
-    NotFoundException,
+    (error) => error instanceof ForbiddenException && error.message === "Solo el responsable del negocio o un administrador puede registrar abonos.",
   );
   await assert.rejects(service(prisma).deletePayment("deal-1", "pay-0", vendedor), ForbiddenException);
   await assert.rejects(service(prisma).deletePayment("deal-1", "pay-9", admin), NotFoundException);
@@ -898,6 +898,18 @@ test("P6: un abono no pasa el saldo con IVA, no es futuro y queda en la auditorÃ
   assert.deepEqual(
     [state.audit.at(-1).action, state.audit.at(-1).changes.amount],
     ["PAYMENT_DELETED", "100.00"],
+  );
+});
+
+test("P6: un negocio existente sin responsable no permite abonos al VENDEDOR y uno inexistente conserva 404", async () => {
+  const sinResponsable = mockPrisma({ deal: { ownerId: null } });
+  await assert.rejects(
+    service(sinResponsable.prisma).addPayment("deal-1", { amount: 1, paidAt: day("2026-11-01") }, vendedor),
+    (error) => error instanceof ForbiddenException && error.message === "Solo el responsable del negocio o un administrador puede registrar abonos.",
+  );
+  await assert.rejects(
+    service(sinResponsable.prisma).addPayment("no-existe", { amount: 1, paidAt: day("2026-11-01") }, vendedor),
+    NotFoundException,
   );
 });
 
@@ -1009,6 +1021,11 @@ test("CRM-105: un VENDEDOR recibe 404 en cualquier operaciÃ³n sobre un negocio a
     await assert.rejects(attempt(), NotFoundException);
   assert.equal(state.deal.status, "OPEN");
   assert.equal(state.audit.length + state.history.length + state.activities.length, 0);
+});
+
+test("CRM-105: un VENDEDOR no puede leer un negocio sin responsable", async () => {
+  const { prisma } = mockPrisma({ deal: { ownerId: null } });
+  await assert.rejects(service(prisma).findDeal("deal-1", vendedor), NotFoundException);
 });
 
 test("CRM-105: solo un ADMIN pasa un negocio a otro responsable", async () => {

@@ -1158,18 +1158,20 @@ export class PipelineService {
   }
   /**
    * Abono sin comprobante (P6). No puede pasar el saldo: el total con IVA de los productos (o el valor, sin productos)
-   * menos lo ya abonado. Un VENDEDOR abona solo en lo suyo; un rechazado no recibe abonos.
+   * menos lo ya abonado. Un VENDEDOR ajeno recibe 403; un rechazado no recibe abonos.
    */
   addPayment(dealId: string, dto: CreatePaymentDto, actor: Actor) {
     return this.write(async (tx) => {
       const deal = await tx.deal.findFirst({
-        where: { id: dealId, ...ownerScope(actor) },
+        where: { id: dealId },
         include: {
           items: { select: { quantity: true, unitPrice: true, taxRate: true, discountRate: true } },
           payments: { select: { amount: true } },
         },
       });
       if (!deal) throw new NotFoundException("Negocio no encontrado.");
+      if (actor.role !== "ADMIN" && deal.ownerId !== actor.id)
+        throw new ForbiddenException("Solo el responsable del negocio o un administrador puede registrar abonos.");
       if (deal.status === "REJECTED")
         throw new ConflictException("Reversa el negocio para registrar abonos.");
       const paidAt = toDay(dto.paidAt);

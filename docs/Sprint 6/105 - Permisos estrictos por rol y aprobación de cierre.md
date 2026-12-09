@@ -82,6 +82,24 @@ Que un `VENDEDOR` solo vea y gestione lo suyo, y que no pueda cerrar un negocio 
 - `pnpm exec dotenv -e .env.test.local -- playwright test test/e2e/pipeline.spec.ts` contra `pruebas`: 6/6 (6,7 min). Con la red inestable, los intentos anteriores fallaron por conexión con Neon.
 - `pruebas` sin restos, comprobado después de la corrida. La corrida cortada del 2026-12-02 había dejado 3 pipelines y 13 negocios ficticios, que se borraron el 2026-12-03; la nota anterior los daba por borrados antes de tiempo.
 
+## Registro de abonos con alcance consistente (2026-12-09)
+
+### Implementación
+
+- `apps/api/src/modules/pipeline/pipeline.service.ts`: `addPayment()` busca primero por ID para distinguir negocio inexistente (`404`) de negocio existente sin permiso (`403` con mensaje explícito).
+- `apps/web/app/(dashboard)/pipeline/[id]/page.tsx`, `apps/web/features/pipeline/deal-detail-tabs.tsx` y `deal-payments.tsx`: el formulario solo aparece para ADMIN o responsable; el resto recibe un aviso. Se aclara que el valor de la ficha es subtotal sin IVA y el total de abonos incluye IVA.
+- `apps/api/test/unitarias/pipeline/pipeline.service.test.cjs` y `apps/web/features/pipeline/deal-payments.test.tsx`: agregan casos de vendedor ajeno, negocio sin responsable, 404 real y formulario oculto.
+
+### Decisiones
+
+- Se conserva el alcance de CRM-105 ya aplicado a la lectura de la ficha. Para una escritura, un recurso existente fuera del alcance responde `403`, evitando el falso «Negocio no encontrado» al operar desde una ficha visible.
+- La creación de negocio por vendedor ya asigna al actor como responsable cuando no se selecciona otro; esta corrección protege también registros existentes sin responsable.
+
+### Validación
+
+- Se añadieron pruebas unitarias del API y de la interfaz para los casos de permisos descritos.
+- No se ejecutaron pruebas durante esta publicación.
+
 ## Pendientes
 
 - Aplicar la migración en producción con el despliegue.
