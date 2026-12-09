@@ -114,7 +114,6 @@
 }
 .goal-track span {
   display: block;
-  width: 69%;
   height: 100%;
   border-radius: inherit;
   background: var(--wave-blue);

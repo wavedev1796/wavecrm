@@ -49,6 +49,22 @@ Definir metas mensuales por vendedor, calcular el avance sobre cierres ganados v
 - La prueba HTTP de metas está en `apps/api/test/integracion/analytics.http.test.cjs`; su hook no terminó por la conexión de base de datos de pruebas.
 - Web unitarias: 464/465; las pruebas de configuración y layout relevantes pasan 4/4. La única falla corresponde al formulario de invitación, fuera del alcance de este ticket.
 
+## Corrección de la tarjeta «Meta del mes» (2026-12-09)
+
+### Implementación
+
+- `apps/web/components/layout/app-shell.tsx`: el progreso del sidebar conserva el resumen real que el layout carga desde `/analytics/goals` y `/analytics/forecast`; el porcentaje se valida y se limita a 0–100 antes de dibujar la barra.
+- `apps/web/styles/03-shell.css`: se elimina el `width: 69%` fijo. Sin meta configurada, la tarjeta sigue mostrando el estado explícito y no cifras ficticias.
+
+### Decisiones
+
+- No se cambió el contrato API ni el cálculo de avance; se retiró el último valor visual de maqueta y se endureció el renderizado ante porcentajes inválidos.
+
+### Validación
+
+- Búsqueda estática confirmó que `app-shell.tsx` y `03-shell.css` ya no contienen `$15.9k`, `$23k` ni `width: 69%`.
+- No se ejecutaron pruebas durante esta publicación.
+
 ## Migración aplicada e integración HTTP (2026-12-01)
 
 Bloque añadido por Zaith Manangón.

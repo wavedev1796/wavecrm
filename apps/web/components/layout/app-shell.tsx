@@ -81,6 +81,11 @@ export function AppShell({
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const header = headerForPath(pathname);
+  const progress = salesSummary?.progress;
+  const hasProgress = progress != null && Number.isFinite(progress);
+  const progressWidth = hasProgress
+    ? Math.min(Math.max(progress, 0), 100)
+    : 0;
 
   return (
     <div className="app-shell">
@@ -149,14 +154,14 @@ export function AppShell({
               <div className="goal-track" aria-hidden>
                 <span
                   style={{
-                    width: `${Math.min(salesSummary.progress ?? 0, 100)}%`,
+                    width: `${progressWidth}%`,
                   }}
                 />
               </div>
               <small>
-                {salesSummary.progress == null
+                {!hasProgress
                   ? NAVEGACION.shell.sinMeta
-                  : NAVEGACION.shell.avance(salesSummary.progress)}
+                  : NAVEGACION.shell.avance(progress ?? 0)}
               </small>
             </>
           )}
