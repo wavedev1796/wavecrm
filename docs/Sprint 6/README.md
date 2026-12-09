@@ -31,4 +31,5 @@ Los PDF recibidos contienen diagramas de flujo y casos planificados. El alcance 
 - Integración HTTP (2026-12-01) contra `pruebas`: `analytics.http.test.cjs` 2/2 y `pipeline.http.test.cjs` 13/13, incluida la prueba nueva de CRM-106.
 - Migraciones `20261130120000_sales_goals` y `20261130130000_deal_enrichment_and_analytics_indexes` aplicadas en `pruebas` y `development` (2026-12-01).
 - CRM-105 (2026-12-02): API 364/364, web 509/509, integración 74/74 contra `pruebas` y E2E `pipeline.spec.ts` 6/6 (2026-12-03). Migración `20261202150000_quote_win_approval` en `pruebas` (2026-12-02) y `development` (2026-12-03).
+- Correcciones posteriores (2026-12-09): registro de abonos con permisos coherentes en CRM-105, eliminación del progreso fijo de la meta en CRM-35 y estandarización visual en CRM-33/35. El detalle está en los documentos de cada ticket.
 - No se crea el Reporte del Sprint 6 todavía: ese documento se agrega al cierre del sprint conforme al proceso de documentación.

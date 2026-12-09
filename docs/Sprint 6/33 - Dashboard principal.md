@@ -86,6 +86,23 @@ Que `/dashboard` sea la vista de inicio del CRM: indicadores reales del periodo,
 - Lighthouse de `/dashboard`: Accessibility 100 móvil y 96 escritorio (antes 96 y 93), Performance 100 en ambos.
 - Lint y `tsc --noEmit` sin errores; 40/40 pruebas de dashboard, shell, portada y middleware; build de producción aislado aprobado.
 
+## Estandarización visual de Dashboard, metas y Configuración (2026-12-09)
+
+### Implementación
+
+- `apps/web/styles/13-dialogos-y-ajustes.css`, `17-analytics.css` y `19-dashboard.css`: se sustituyen colores aislados por tokens Wave y se unifican jerarquías tipográficas, bordes, fondos y sombras en Configuración, metas y Dashboard.
+- `apps/web/features/dashboard/dashboard-panels.tsx`: los KPI de tasa de cierre y facturado usan el tono azul estándar en lugar de violet/teal.
+- La configuración visual de metas pertenece a CRM-35; el Dashboard, a CRM-33.
+
+### Decisiones
+
+- Se mantiene la paleta definida en `docs/design/TOKENS.md`; el color de estado de «Ganado este mes» conserva el token semántico de éxito.
+
+### Validación
+
+- Revisión de diff: los estilos modificados usan tokens compartidos para la paleta y las sombras, sin valores de color dispersos en los componentes indicados.
+- No se ejecutaron pruebas durante esta publicación.
+
 ## Pendientes
 
 - Confirmar si _Pipeline abierto_ debe limitarse a los negocios creados en el periodo (ver _Decisiones_).

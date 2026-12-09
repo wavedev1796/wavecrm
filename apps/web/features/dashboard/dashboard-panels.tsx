@@ -214,8 +214,8 @@ function Kpis({ summary, report }: Readonly<{ summary: Summary; report: (vista: 
   const cards = [
     { label: t.kpi.abierto, value: formatMoney(summary.openSubtotal), detail: t.kpi.abiertoDetalle(summary.openDealsCount), href: report("negocios", "OPEN"), icon: BriefcaseBusiness, tone: "blue" },
     { label: t.kpi.ganado, value: formatMoney(summary.wonSubtotal), detail: t.kpi.ganadoDetalle(formatMoney(summary.wonTotalWithTax)), href: report("cierres", "WON"), icon: Trophy, tone: "dark" },
-    { label: t.kpi.tasa, value: summary.winRate == null ? COMUN.sinDato : percent(summary.winRate), detail: t.kpi.tasaDetalle(summary.wonCount, closed), href: report("cierres"), icon: Percent, tone: "violet" },
-    { label: t.kpi.facturado, value: formatMoney(summary.invoicedSubtotal), detail: t.kpi.facturadoDetalle(summary.invoicedCount), href: report("negocios", "WON"), icon: ReceiptText, tone: "teal" },
+    { label: t.kpi.tasa, value: summary.winRate == null ? COMUN.sinDato : percent(summary.winRate), detail: t.kpi.tasaDetalle(summary.wonCount, closed), href: report("cierres"), icon: Percent, tone: "blue" },
+    { label: t.kpi.facturado, value: formatMoney(summary.invoicedSubtotal), detail: t.kpi.facturadoDetalle(summary.invoicedCount), href: report("negocios", "WON"), icon: ReceiptText, tone: "blue" },
   ] as const;
   return (
     <div className="kpi-grid dash-kpis">

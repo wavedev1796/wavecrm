@@ -81,3 +81,19 @@ Bloque añadido por Zaith Manangón.
 
 - `apps/api/test/integracion/analytics.http.test.cjs` contra `pruebas`: 2/2. Cubre JWT, filtros de Ecuador, montos de líneas, 403 a otro vendedor, metas solo para ADMIN con auditoría y vendedor viendo solo su fila. El hook que antes se quedaba esperando terminó con normalidad después de aplicar las migraciones.
 - Build web de producción completo (`NEXT_BUILD_DIR=.next-lighthouse`), sin el `EPERM` anterior.
+
+## Estandarización visual de Configuración y metas (2026-12-09)
+
+### Implementación
+
+- `apps/web/styles/13-dialogos-y-ajustes.css` y `apps/web/styles/17-analytics.css`: IVA general, filtros y editor de metas usan tokens compartidos de color, tipografía, bordes y sombras.
+- El Dashboard relacionado se documenta en CRM-33.
+
+### Decisiones
+
+- Se conserva el color semántico de éxito para los importes ganados; los tonos de acción usan la paleta Wave.
+
+### Validación
+
+- Revisión de diff confirmó que los cambios de Configuración y metas sustituyen colores sueltos por tokens existentes.
+- No se ejecutaron pruebas durante esta publicación.
