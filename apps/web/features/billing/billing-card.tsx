@@ -102,8 +102,8 @@ export function BillingCard({ deal, load }: Readonly<{ deal: DealDetail; load: B
       {feedback && <Alert tone={feedback.tone}>{feedback.message}</Alert>}
       <div className="billing-actions">
         {buyer && (!handoff || status === "FAILED" || status === "PENDING") && open(handoff ? texto.acciones.reintentar : texto.acciones.enviar, "send")}
-        {status === "SENT" && (
-          <Button type="button" loading={pending} onClick={refresh}>
+        {(status === "SENT" || status === "FAILED") && (
+          <Button type="button" variant={status === "FAILED" ? "secondary" : "primary"} loading={pending} onClick={refresh}>
             {texto.acciones.consultar}
           </Button>
         )}

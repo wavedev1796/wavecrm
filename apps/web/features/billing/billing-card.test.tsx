@@ -103,12 +103,23 @@ test("un error del API se queda en el diálogo, que sigue abierto", async () => 
   expect(await within(screen.getByRole("dialog")).findByText("No se pudo contactar a Wave Billing.")).toBeInTheDocument();
 });
 
-test("FAILED: mensaje y «Reintentar», sin PDF ni XML", () => {
-  view(handoff("FAILED", { messages: ["No se pudo contactar a Wave Billing."] }));
+test("FAILED: «Consultar» reconcilia el timeout y actualiza al estado autorizado", async () => {
+  refresh.mockResolvedValue({ handoff: handoff("AUTHORIZED", { ...delivered, authorizationNumber: "2011202601" }) });
+  const user = userEvent.setup();
+  const { rerender } = view(handoff("FAILED", { messages: ["No se pudo contactar a Wave Billing."] }));
   expect(screen.getByText("No se pudo contactar a Wave Billing.")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Reintentar" })).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "Ver PDF" })).toBeNull();
   expect(screen.queryByRole("link", { name: "Descargar XML" })).toBeNull();
+
+  await user.click(screen.getByRole("button", { name: "Consultar estado" }));
+  expect(await screen.findByText("Estado consultado.")).toBeInTheDocument();
+  expect(refresh).toHaveBeenCalledWith("d1");
+
+  rerender(<BillingCard deal={deal} load={loaded(handoff("AUTHORIZED", { ...delivered, authorizationNumber: "2011202601" }))} />);
+  expect(screen.getByText("Autorizada")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Ver PDF" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Descargar XML" })).toBeInTheDocument();
 });
 
 test("SENT: «Consultar estado» llama al API y muestra el resultado; hay PDF y XML", async () => {
