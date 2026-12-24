@@ -1,7 +1,7 @@
 import { defineConfig } from '@playwright/test';
 import { assertTestDatabase } from './test/datos-de-prueba.cjs';
 
-// Las e2e crean y borran usuarios: solo corren contra la rama "pruebas" de Neon (pnpm test:e2e).
+// Las e2e crean y borran usuarios: solo corren contra la rama "pruebas" de Neon (npm run test:e2e).
 assertTestDatabase();
 
 export default defineConfig({
@@ -16,13 +16,13 @@ export default defineConfig({
   use: { baseURL: 'http://localhost:3000', trace: 'retain-on-failure' },
   webServer: [
     {
-      command: 'pnpm dev:api',
+      command: 'npm run dev:api',
       url: 'http://localhost:4000/api/v1/health',
       timeout: 180_000,
       reuseExistingServer: false,
     },
     {
-      command: 'pnpm dev:web',
+      command: 'npm run dev:web',
       url: 'http://localhost:3000/login',
       timeout: 180_000,
       reuseExistingServer: false,

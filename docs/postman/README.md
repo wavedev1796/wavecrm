@@ -2,7 +2,7 @@
 
 ## Importar
 
-1. Mantén `pnpm.cmd dev` ejecutándose y confirma que solo hay una API en el puerto 4000.
+1. Mantén `npm.cmd run dev` ejecutándose y confirma que solo hay una API en el puerto 4000.
 2. En Postman selecciona **Import**.
 3. Importa `Wave CRM - Sprint 1.postman_collection.json`.
 4. Importa `Wave CRM Local.postman_environment.json`.

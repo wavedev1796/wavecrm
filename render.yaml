@@ -4,9 +4,9 @@ services:
     runtime: node
     region: virginia
     plan: starter
-    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm --filter "@wave/api..." build
-    preDeployCommand: corepack enable && pnpm --filter @wave/database migrate:deploy
-    startCommand: pnpm --filter @wave/api start:prod
+    buildCommand: npm ci && npm run build:libs && npm run build -w @wave/api
+    preDeployCommand: npm run migrate:deploy -w @wave/database
+    startCommand: npm run start:prod -w @wave/api
     healthCheckPath: /api/v1/health
     envVars:
       - key: NODE_VERSION
@@ -39,8 +39,8 @@ services:
     runtime: node
     region: virginia
     plan: starter
-    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm --filter "@wave/web..." build
-    startCommand: pnpm --filter @wave/web start
+    buildCommand: npm ci && npm run build -w @wave/shared && npm run build -w @wave/web
+    startCommand: npm run start -w @wave/web
     envVars:
       - key: NODE_VERSION
         value: 22
