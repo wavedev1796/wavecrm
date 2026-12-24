@@ -21,7 +21,7 @@ Cuando el log indique que está operativo, abrir http://localhost:9000. En el pr
 El token nunca se guarda en Git ni en .env. En una terminal de PowerShell:
 
     $env:SONAR_TOKEN="squ_token_generado_en_sonarqube"
-    pnpm.cmd sonar:scan
+    npm.cmd run sonar:scan
     Remove-Item Env:SONAR_TOKEN
 
 El script ejecuta las pruebas con cobertura y luego el scanner contra http://localhost:9000. Para detener el servidor conservando datos:
@@ -34,14 +34,14 @@ Para eliminar también los datos se deben borrar explícitamente los tres volúm
 
 | Comando                   | Propósito                                                                              |
 | ------------------------- | -------------------------------------------------------------------------------------- |
-| pnpm.cmd lint             | ESLint y comprobación TypeScript del paquete de base de datos                          |
-| pnpm.cmd test             | Unitarias del API (node:test) y de la web (Vitest). Sin red: es lo que corre CI         |
-| pnpm.cmd test:integration | API real por HTTP contra la rama `pruebas` de Neon (requiere `.env.test.local`)         |
-| pnpm.cmd test:e2e         | Flujos de navegador con Playwright (apaga `pnpm dev` antes)                             |
-| pnpm.cmd test:coverage    | Unitarias + integración con LCOV en coverage/api y coverage/web                         |
-| pnpm.cmd build            | Generación Prisma y compilación de API y web                                            |
-| pnpm.cmd test:quality     | Lint, pruebas y build completo                                                          |
-| pnpm.cmd sonar:scan       | Cobertura más análisis en SonarQube, esperando el resultado del Quality Gate            |
+| npm.cmd run lint             | ESLint y comprobación TypeScript del paquete de base de datos                          |
+| npm.cmd run test             | Unitarias del API (node:test) y de la web (Vitest). Sin red: es lo que corre CI         |
+| npm.cmd run test:integration | API real por HTTP contra la rama `pruebas` de Neon (requiere `.env.test.local`)         |
+| npm.cmd run test:e2e         | Flujos de navegador con Playwright (apaga `npm run dev` antes)                             |
+| npm.cmd run test:coverage    | Unitarias + integración con LCOV en coverage/api y coverage/web                         |
+| npm.cmd run build            | Generación Prisma y compilación de API y web                                            |
+| npm.cmd run test:quality     | Lint, pruebas y build completo                                                          |
+| npm.cmd run sonar:scan       | Cobertura más análisis en SonarQube, esperando el resultado del Quality Gate            |
 
 ## Mapa de pruebas del proyecto
 
@@ -75,22 +75,22 @@ Desde el 2026-10-12 las rutas son estas. Los catálogos de los Sprints 1 y 2 y s
 
 ## Orden recomendado
 
-1. pnpm.cmd lint
-2. pnpm.cmd test
-3. pnpm.cmd test:integration
-4. pnpm.cmd test:coverage
-5. pnpm.cmd build
-6. pnpm.cmd test:e2e (con `pnpm dev` apagado)
-7. pnpm.cmd sonar:scan
+1. npm.cmd run lint
+2. npm.cmd run test
+3. npm.cmd run test:integration
+4. npm.cmd run test:coverage
+5. npm.cmd run build
+6. npm.cmd run test:e2e (con `npm run dev` apagado)
+7. npm.cmd run sonar:scan
 
 Las pruebas que crean o borran datos corren contra la rama `pruebas` de Neon (`.env.test.local`), nunca contra `development` ni Docker compartido. La guardia `assertTestDatabase` de `test/datos-de-prueba.cjs` lo impide.
 
 ## SonarQube Cloud en CI
 
-- El CI corre `pnpm test:coverage:ci` en cada push y PR, y guarda `coverage/` como artefacto del run durante 7 días.
+- El CI corre `npm run test:coverage:ci` en cada push y PR, y guarda `coverage/` como artefacto del run durante 7 días.
 - Solo los push a `ZaithManangon-Dev` se analizan en SonarQube Cloud (organización `wavedev0911`, proyecto `wavedev0911_wavecrm`). El plan Free analiza solo la rama principal, y `EduardoGarcia-Dev` tiene el mismo código.
 - La cobertura del CI sale solo de las unitarias. Por eso puede quedar por debajo de la local.
 - En los push a `ZaithManangon-Dev`, el CI corre además las pruebas de integración contra la rama `pruebas` de Neon (secrets `NEON_PRUEBAS_DATABASE_URL` y `NEON_PRUEBAS_DIRECT_URL`). Nunca contra `development`: crean y borran datos.
 - El CI espera el Quality Gate (`sonar.qualitygate.wait=true`). Si el gate sale en rojo, el check `quality` también queda en rojo.
 - El token vive en el secret `SONAR_TOKEN` del repositorio. Organización y clave van por argumentos en `ci.yml`.
-- El SonarQube local no cambia: `pnpm sonar:scan` y la clave `WaveCRM` de `sonar-project.properties` siguen igual.
+- El SonarQube local no cambia: `npm run sonar:scan` y la clave `WaveCRM` de `sonar-project.properties` siguen igual.

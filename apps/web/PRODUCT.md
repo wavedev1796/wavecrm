@@ -46,7 +46,7 @@ Implementado hoy:
 
 Restricciones técnicas:
 
-- Monorepo pnpm: Next.js App Router (`apps/web`), NestJS (`apps/api`), Prisma + PostgreSQL (`packages/database`). Node 22+.
+- Monorepo npm: Next.js App Router (`apps/web`), NestJS (`apps/api`), Prisma + PostgreSQL (`packages/database`). Node 22+.
 - Contratos HTTP fijos: prefijo `/api/v1`, respuesta paginada `{ data, meta }` y error `{ error: { status, message, path, timestamp } }`.
 - Tipografía Plus Jakarta Sans Variable servida localmente, sin CDN.
 - Despliegue en Render; base de datos Neon en producción.

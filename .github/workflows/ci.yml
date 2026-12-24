@@ -22,21 +22,18 @@ jobs:
         with:
           # Sonar necesita el historial completo para el blame y el código nuevo.
           fetch-depth: 0
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 11.19.0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm lint
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
       # build va antes que test: @wave/database se consume desde dist/ y en un
       # runner limpio esa carpeta no existe hasta compilarla.
-      - run: pnpm build
-      # Mismas unitarias que `pnpm test`, pero con LCOV para Sonar. Las de
+      - run: npm run build
+      # Mismas unitarias que `npm run test`, pero con LCOV para Sonar. Las de
       # integración quedan fuera: necesitan la rama `pruebas` de Neon.
-      - run: pnpm test:coverage:ci
+      - run: npm run test:coverage:ci
 
       - name: Pruebas de integración (rama pruebas de Neon)
         # Crean y borran datos: solo en la rama principal, para que los push simultáneos

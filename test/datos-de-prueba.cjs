@@ -20,7 +20,7 @@ function assertTestDatabase() {
   }
   if (!process.env.DATABASE_URL || process.env.DATABASE_URL === shared) {
     throw new Error(
-      'Estas pruebas crean y borran datos. Córrelas con `pnpm test:integration`, `pnpm test:e2e` o `pnpm test:coverage`, que cargan .env.test.local (rama "pruebas" de Neon).',
+      'Estas pruebas crean y borran datos. Córrelas con `npm run test:integration`, `npm run test:e2e` o `npm run test:coverage`, que cargan .env.test.local (rama "pruebas" de Neon).',
     );
   }
 }
